@@ -329,6 +329,113 @@ type P2PSettings struct {
 	// Faults injects deliberate transport failures on the shared host (debug
 	// only — see p2p.FaultsConfig). Nil or zero means nothing is injected.
 	Faults *p2p.FaultsConfig `yaml:"faults,omitempty" json:"faults,omitempty"`
+	// Punch selects the cone-random punch fallback on the shared host. Nil,
+	// empty or "off" leaves the existing direct path unchanged.
+	Punch *PunchSettings `yaml:"punch,omitempty" json:"punch,omitempty"`
+}
+
+// PunchSettings is the JSON/YAML form of p2p.PunchConfig. Durations are strings
+// so the settings file and API stay human-readable; P2PConfig parses them.
+// Empty fields keep p2p's built-in defaults. Numeric upper bounds are left to
+// p2p's resolver, which clamps the port and socket budgets.
+type PunchSettings struct {
+	Mode        string `yaml:"mode,omitempty" json:"mode,omitempty"`
+	AfterRounds int    `yaml:"afterRounds,omitempty" json:"after_rounds,omitempty"`
+	SprayPorts  int    `yaml:"sprayPorts,omitempty" json:"spray_ports,omitempty"`
+	SprayEvery  string `yaml:"sprayEvery,omitempty" json:"spray_every,omitempty"`
+	Sockets     int    `yaml:"sockets,omitempty" json:"sockets,omitempty"`
+	// SocketWindow and SeedGrace are durations, e.g. "20s" and "500ms".
+	SocketWindow string `yaml:"socketWindow,omitempty" json:"socket_window,omitempty"`
+	SeedGrace    string `yaml:"seedGrace,omitempty" json:"seed_grace,omitempty"`
+}
+
+// Validate rejects punch values that p2p would refuse when the host is built,
+// so a bad settings save fails before the host is replaced. Nil, empty and
+// "off" blocks are valid and disable the fallback.
+func (p *PunchSettings) Validate() error {
+	if p == nil || p.Mode == "" || p.Mode == "off" {
+		return nil
+	}
+	switch p.Mode {
+	case "spray", "sockets":
+	default:
+		return fmt.Errorf("punch.mode: unknown mode %q (want spray or sockets)", p.Mode)
+	}
+	if p.AfterRounds < 0 {
+		return fmt.Errorf("punch.afterRounds must not be negative")
+	}
+	if p.SprayPorts < 0 {
+		return fmt.Errorf("punch.sprayPorts must not be negative")
+	}
+	if p.Sockets < 0 {
+		return fmt.Errorf("punch.sockets must not be negative")
+	}
+
+	sprayEvery, socketWindow, seedGrace, err := p.durations()
+	if err != nil {
+		return err
+	}
+	if sprayEvery < 0 {
+		return fmt.Errorf("punch.sprayEvery must not be negative")
+	}
+	if sprayEvery > 0 && sprayEvery < time.Second {
+		return fmt.Errorf("punch.sprayEvery (%s) must be at least %s", sprayEvery, time.Second)
+	}
+	if socketWindow < 0 {
+		return fmt.Errorf("punch.socketWindow must not be negative")
+	}
+	if socketWindow > 60*time.Second {
+		return fmt.Errorf("punch.socketWindow (%s) must be at most %s", socketWindow, 60*time.Second)
+	}
+	if seedGrace < 0 {
+		return fmt.Errorf("punch.seedGrace must not be negative")
+	}
+	return nil
+}
+
+// P2PConfig converts the settings into p2p's wire-independent config. Nil,
+// empty and "off" blocks return nil so p2p keeps its existing direct path.
+func (p *PunchSettings) P2PConfig() (*p2p.PunchConfig, error) {
+	if p == nil || p.Mode == "" || p.Mode == "off" {
+		return nil, nil
+	}
+	if err := p.Validate(); err != nil {
+		return nil, err
+	}
+	sprayEvery, socketWindow, seedGrace, err := p.durations()
+	if err != nil {
+		return nil, err
+	}
+	return &p2p.PunchConfig{
+		Mode:         p.Mode,
+		AfterRounds:  p.AfterRounds,
+		SprayPorts:   p.SprayPorts,
+		SprayEvery:   sprayEvery,
+		Sockets:      p.Sockets,
+		SocketWindow: socketWindow,
+		SeedGrace:    seedGrace,
+	}, nil
+}
+
+func (p *PunchSettings) durations() (sprayEvery, socketWindow, seedGrace time.Duration, err error) {
+	parse := func(name, raw string) (time.Duration, error) {
+		if raw == "" {
+			return 0, nil
+		}
+		d, parseErr := time.ParseDuration(raw)
+		if parseErr != nil {
+			return 0, fmt.Errorf("punch.%s: %w", name, parseErr)
+		}
+		return d, nil
+	}
+	if sprayEvery, err = parse("sprayEvery", p.SprayEvery); err != nil {
+		return
+	}
+	if socketWindow, err = parse("socketWindow", p.SocketWindow); err != nil {
+		return
+	}
+	seedGrace, err = parse("seedGrace", p.SeedGrace)
+	return
 }
 
 // QUICSettings is the JSON/YAML form of the QUIC tuning block. Durations are

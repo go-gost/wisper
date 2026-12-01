@@ -50,7 +50,7 @@ Behavior:
 - Delegate the numeric clamps to p2p's resolver where possible; `Validate` rejects obviously bad values (negative counts, `sprayEvery < 1s`, `socketWindow > 60s`) so the API fails before rebuilding.
 - YAML/JSON round-trip preserves the block; `omitempty` means an absent block stays absent.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `config/punch_test.go`:
 ```go
@@ -64,21 +64,21 @@ func TestPunchSettingsValidate(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `GOWORK=off go test ./config -run 'TestPunchSettings' -count=1`
 Expected: FAIL — `PunchSettings` undefined.
 
-- [ ] **Step 3: Implement `PunchSettings` and `P2PSettings.Punch`**
+- [x] **Step 3: Implement `PunchSettings` and `P2PSettings.Punch`**
 
 Add the type and methods in `config/config.go`; import `p2p` if not already imported for `Faults`; use `time.ParseDuration`; keep the p2p defaults by leaving zero fields zero.
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `GOWORK=off go test ./config -run 'TestPunchSettings' -count=1`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add config/config.go config/punch_test.go docs/superpowers/plans/2026-12-01-wisper-p2p-punch-wiring.md
@@ -87,12 +87,12 @@ git commit -m "feat(config): add p2p punch settings"
 
 **Implementation record**
 
-- Date/status:
-- Repo/commit:
-- Files changed:
-- Tests/commands and results:
-- Review findings and fixes:
-- Deferred items/limitations:
+- Date/status: 2026-12-01; complete.
+- Repo/commit: wisper (`github.com/go-gost/wisper`), branch `feat/p2p-punch-wiring`; task subject `feat(config): add p2p punch settings` (this commit).
+- Files changed: `config/config.go` (`P2PSettings.Punch`, `PunchSettings`, `Validate`, `P2PConfig`, private duration parser); `config/punch_test.go` (new YAML/JSON round-trip, conversion and validation tests); this plan (Task 1 record and checkboxes).
+- Tests/commands and results: RED `GOWORK=off go test ./config -run 'TestPunchSettings' -count=1` failed to build with `PunchSettings`/`P2PSettings.Punch` undefined, as expected. GREEN same command passed (4 tests, 23 subtests) after implementation; `GOWORK=off go test ./config -count=1` passed; `gofmt -l config/config.go config/punch_test.go` produced no output. No full-repo suite run (task scope).
+- Review findings and fixes: self-review confirmed nil/empty/`off` return `nil, nil`, empty durations stay zero for p2p defaults, parse/negative/boundary errors are rejected, and large numeric counts are left to p2p's clamps. `P2PConfig` calls `Validate` before building, so no invalid config escapes. No fixes were needed after GREEN.
+- Deferred items/limitations: `Validate` duplicates p2p's numeric bounds (1s/60s) because p2p's resolver is internal; p2p still applies its own clamps and validation at host build. YAML keys use p2p's camelCase (`sprayEvery`), JSON keys use wisper's snake_case (`spray_every`); UI, host wiring and API exposure remain Tasks 2–4. No field verification performed.
 
 ---
 
