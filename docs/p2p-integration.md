@@ -150,6 +150,82 @@ p2p `v0.6.0` 把 udp 数据面重写为「每拨号一条 datagram link」，wis
 - **实测**：本机回环（两进程同机、真 derper + STUN）直连可用，日志里流的 `transport=direct`；
   跨 NAT 是否成取决于网络（对称型 NAT 仍永久走中继，属预期）。
 
+## Cone ↔ Random 直连兜底（2026-12-01，p2p v0.15.12，opt-in）
+
+普通打洞在 **家宽 Cone + 手机 Random/对称 CGNAT** 这一对 NAT 上会失败；p2p
+`v0.15.12` 增加了可选兜底：Cone 侧从同一个 socket 向对端公网 IP 的随机端口喷
+seed（角色 `spray`），Random 侧开多个 socket 向 Cone 侧的 p3 发 seed（角色
+`sockets`），任一侧先命中后继续回显对端 token。只在普通轮失败 `afterRounds`
+次后启动；relay 路径始终保留。wisper 侧只是把配置透传给共享 host（不改
+p2p 协议，也不改 `go.mod` 的 p2p 版本）。
+
+**默认关闭**：`p2p.punch` 整块省略或 `mode: off`/空字符串时，`p2p.Config.Punch`
+为 nil，与今天的行为完全一致。两端的角色必须按 NAT 位置配置，不可互换。
+
+### Hub（Cone 侧，pi / wisper.yaml）
+
+```yaml
+settings:
+  p2p:
+    derp: wss://relay.example.com/derp
+    stun: relay.example.com:3478
+    punch:
+      mode: spray
+```
+
+### 手机（Random 侧，wisper.yaml）
+
+```yaml
+settings:
+  p2p:
+    derp: wss://relay.example.com/derp
+    stun: relay.example.com:3478
+    punch:
+      mode: sockets
+```
+
+### 手机（Random 侧，配置 API）
+
+`PUT /api/config` 的请求体片段（需要改其它设置时按原样合并进同一个 `p2p`
+对象）：
+
+```json
+{"p2p":{"punch":{"mode":"sockets"}}}
+```
+
+`GET /api/config` 在配置过该块时回显 `p2p.punch`；`PUT` 先在 `PunchSettings.Validate`
+里校验 mode、计数和时长，错误直接 HTTP 400，不写入配置也不重建 host。只要
+punch 任一字段发生变化，`p2pHostSig` 就会变化并重建共享 host（所有 p2p
+隧道/入口点重连）；同值保存不重建。**UI 尚未接线**，只能走 YAML/API。
+
+可选字段（YAML 用 p2p 的 camelCase，JSON/API 用 wisper 的 snake_case；空值
+沿用 p2p 内置默认）：
+
+| YAML / JSON | 默认 | 约束 |
+|---|---|---|
+| `afterRounds` / `after_rounds` | 1 | 非负 |
+| `sprayPorts` / `spray_ports` | 1000 | 非负，>2048 由 p2p 夹到 2048 |
+| `sprayEvery` / `spray_every` | 2s | 非负，显式值至少 1s |
+| `sockets` | 150 | 非负，>512 由 p2p 夹到 512 |
+| `socketWindow` / `socket_window` | 20s | 非空时不超过 60s |
+| `seedGrace` / `seed_grace` | 500ms | 非负（wisper）；p2p 还限制 ≤60s |
+
+### 验证与发布交接
+
+- 上述三个例子分别在 `config/testdata/punch-hub.yaml`、`punch-phone.yaml`、
+  `punch-phone.json`；加载回归：`GOWORK=off go test ./config -run 'TestPunchExample' -count=1`
+  （走 `Config.load()` 与 JSON settings 两条路径，断言解析出的 role）。
+- 发布顺序：把这条分支合入 wisper `main` 并由 CI 产出 `gogost/wisper:latest`；
+  pi 上 `cd /home/pi/p2p-tun && docker compose pull && docker compose up -d`，
+  hub YAML 设置 `p2p.punch.mode: spray`。手机 APK 需要 Docker（本 pod 没有）；
+  有 Docker 时按 `make android` + 重签安装，否则用已包含这份接线的 APK，通过
+  YAML/API 设置 `p2p.punch.mode: sockets`。
+- **Task 9 真机验证尚未执行**：pi + Pixel 9 上确认 hub 日志出现
+  `direct established ... peerAddr=39.144.43.x:<q_i>`、doctor peer 块出现
+  `punch mode: spray` 且 `caps` 含 `spray`；再用 `mode: off` 做对照，确认流量
+  仍在 relay。**在此之前发布说明必须标注 field-unverified（现场未验证）**，
+  不能把本地/e2e 结果当成蜂窝实网结论。
+
 ## 进程内 POC
 
 - 走**进程内**：`endpoint.New(&p2p.Config{})` 直接

@@ -1,0 +1,6 @@
+settings:
+  p2p:
+    derp: wss://relay.example.com/derp
+    stun: relay.example.com:3478
+    punch:
+      mode: sockets

@@ -226,34 +226,34 @@ git commit -m "feat(api): expose p2p punch settings"
 - The block is optional; omitting it preserves today's behavior.
 - Document that the UI is not wired yet and the feature is field-unverified until Task 9 (real pi + Pixel 9).
 
-- [ ] **Step 1: Add the example and a load test**
+- [x] **Step 1: Add the example and a load test**
 
-Add the hub/phone examples to the sample config/doc; add a test or fixture that loads them through `config` and asserts the parsed punch block.
+Hub (`settings.p2p.punch.mode: spray`) and phone (`settings.p2p.punch.mode: sockets`) YAML plus the phone `PUT /api/config` JSON (`{"p2p":{"punch":{"mode":"sockets"}}}`) are in `README.md` and `docs/p2p-integration.md` (indexed in `docs/README.md`). `config/testdata/{punch-hub.yaml,punch-phone.yaml,punch-phone.json}` hold the exact examples; `config/punch_example_test.go` loads the YAML files through `Config.load()` and the JSON through `config.Settings`, then asserts the parsed mode and its `p2p.PunchConfig` conversion.
 
-- [ ] **Step 2: Run the load test**
+- [x] **Step 2: Run the load test**
 
 Run: `GOWORK=off go test ./config -run 'TestPunchExample' -count=1`
-Expected: PASS (or the existing config loader test covers it).
+Result: PASS (3 subtests: hub YAML, phone YAML, phone API JSON).
 
-- [ ] **Step 3: Update the plan/release notes**
+- [x] **Step 3: Update the plan/release notes**
 
-Record the hub/phone settings, the API behavior, the UI deferral, and the field-verification requirement.
+Recorded the hub/phone settings, optional-field defaults/bounds, GET/PUT behavior (validate before save, reject with 400, rebuild on change), UI deferral, field-unverified warning, and the release handoff in `README.md`, `docs/p2p-integration.md`, and below.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add docs config api tunnel docs/superpowers/plans/2026-12-01-wisper-p2p-punch-wiring.md
-git commit -m "docs(p2p): document the punch wiring"
+git commit -m "docs(wisper): document the p2p punch wiring"
 ```
 
 **Implementation record**
 
-- Date/status:
-- Repo/commit:
-- Files changed:
-- Tests/commands and results:
-- Review findings and fixes:
-- Deferred items/limitations:
+- Date/status: 2026-12-01; complete.
+- Repo/commit: wisper (`github.com/go-gost/wisper`), branch `feat/p2p-punch-wiring`; single task commit `docs(wisper): document the p2p punch wiring` (this commit; no follow-up SHA commit needed).
+- Files changed: `README.md` (user-facing opt-in punch config, hub/phone YAML and API examples, UI/field warnings); `docs/p2p-integration.md` (role semantics, exact hub/phone/API snippets, optional fields and defaults, validation/rebuild behavior, release handoff and field-verification checklist); `docs/README.md` (index description); `config/punch_example_test.go` (new `TestPunchExample`); `config/testdata/punch-hub.yaml`, `config/testdata/punch-phone.yaml`, `config/testdata/punch-phone.json` (new examples); this plan (Task 4 checkboxes, record, release note wording).
+- Tests/commands and results: `GOWORK=off go test ./config -run 'TestPunchExample' -count=1 -v` PASS — hub YAML, phone YAML and phone API JSON subtests all passed (0.004s). `GOWORK=off go build ./...` PASS; `gofmt -l config/punch_example_test.go` produced no output; `git diff --check` PASS. No whole-repo suite run (task scope). No RED phase: tasks 1–3 had already implemented the parsed fields, so the load test was written as a green documentation regression guard.
+- Review findings and fixes: self-review caught that a bare `p2p:` snippet is not a valid `wisper.yaml` root, so all YAML examples use the real `settings.p2p.punch` nesting while the API body uses `p2p.punch`; the fixtures match the documented examples and are parsed by the production `Config.load()` / JSON settings paths. Confirmed no UI files, dependencies, p2p version, or runtime code changed, and that omission/`off` is documented as unchanged behavior. No remaining findings.
+- Deferred items/limitations: UI control remains unwired (YAML/API only); Task 9 real pi + Pixel 9 field verification is not done, so the feature stays field-unverified; APK build/release was not performed here (no Docker in this pod); no p2p wire/version changes.
 
 ---
 
@@ -262,4 +262,4 @@ git commit -m "docs(p2p): document the punch wiring"
 - Build/verify the hub image (`gogost/wisper:latest` from wisper `main`); deploy on the pi with `docker compose pull && docker compose up -d`; set hub `p2p.punch.mode: spray` in the hub YAML.
 - Build the phone APK (requires Docker; this pod has none) or use the existing APK with the phone YAML/API `p2p.punch.mode: sockets`.
 - Run Task 9 field verification: hub log `direct established ... peerAddr=39.144.43.x`, doctor `punch mode: spray`, and the `off` control stays on relay.
-- Until then, release notes must say the feature is **field-unverified**.
+- Until then, release notes must say the feature is **field-unverified**. Suggested wording: "Optional cone ↔ random p2p punch fallback (`p2p.punch.mode`: `spray` on the hub, `sockets` on the phone); YAML/API only, no UI yet; field-unverified pending pi + Pixel 9 validation."
