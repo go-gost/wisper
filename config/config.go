@@ -334,6 +334,9 @@ type P2PSettings struct {
 	Punch *PunchSettings `yaml:"punch,omitempty" json:"punch,omitempty"`
 }
 
+// maxPunchWindow mirrors p2p's cap for both socketWindow and seedGrace.
+const maxPunchWindow = 60 * time.Second
+
 // PunchSettings is the JSON/YAML form of p2p.PunchConfig. Durations are strings
 // so the settings file and API stay human-readable; P2PConfig parses them.
 // Empty fields keep p2p's built-in defaults. Numeric upper bounds are left to
@@ -384,13 +387,19 @@ func (p *PunchSettings) Validate() error {
 	if socketWindow < 0 {
 		return fmt.Errorf("punch.socketWindow must not be negative")
 	}
-	if socketWindow > 60*time.Second {
-		return fmt.Errorf("punch.socketWindow (%s) must be at most %s", socketWindow, 60*time.Second)
+	checkWindow := func(name string, d time.Duration) error {
+		if d > maxPunchWindow {
+			return fmt.Errorf("punch.%s (%s) must be at most %s", name, d, maxPunchWindow)
+		}
+		return nil
+	}
+	if err := checkWindow("socketWindow", socketWindow); err != nil {
+		return err
 	}
 	if seedGrace < 0 {
 		return fmt.Errorf("punch.seedGrace must not be negative")
 	}
-	return nil
+	return checkWindow("seedGrace", seedGrace)
 }
 
 // P2PConfig converts the settings into p2p's wire-independent config. Nil,

@@ -163,6 +163,41 @@ func TestPunchSettingsP2PConfig(t *testing.T) {
 			punch:   &PunchSettings{Mode: "spray", SprayEvery: "soon"},
 			wantErr: true,
 		},
+		{
+			name:    "unknown mode is rejected",
+			punch:   &PunchSettings{Mode: "sprayx"},
+			wantErr: true,
+		},
+		{
+			name:    "negative afterRounds is rejected",
+			punch:   &PunchSettings{Mode: "spray", AfterRounds: -1},
+			wantErr: true,
+		},
+		{
+			name:    "negative sprayPorts is rejected",
+			punch:   &PunchSettings{Mode: "spray", SprayPorts: -1},
+			wantErr: true,
+		},
+		{
+			name:    "negative sockets is rejected",
+			punch:   &PunchSettings{Mode: "sockets", Sockets: -1},
+			wantErr: true,
+		},
+		{
+			name:    "sprayEvery below one second is rejected",
+			punch:   &PunchSettings{Mode: "spray", SprayEvery: "500ms"},
+			wantErr: true,
+		},
+		{
+			name:    "socketWindow above one minute is rejected",
+			punch:   &PunchSettings{Mode: "sockets", SocketWindow: "61s"},
+			wantErr: true,
+		},
+		{
+			name:    "seedGrace above one minute is rejected",
+			punch:   &PunchSettings{Mode: "sockets", SeedGrace: "61s"},
+			wantErr: true,
+		},
 	}
 
 	for _, tt := range tests {
@@ -198,6 +233,7 @@ func TestPunchSettingsValidate(t *testing.T) {
 		{name: "negative sprayEvery", punch: &PunchSettings{Mode: "spray", SprayEvery: "-1s"}, wantErr: true},
 		{name: "negative socketWindow", punch: &PunchSettings{Mode: "sockets", SocketWindow: "-1s"}, wantErr: true},
 		{name: "negative seedGrace", punch: &PunchSettings{Mode: "sockets", SeedGrace: "-1s"}, wantErr: true},
+		{name: "seedGrace above one minute", punch: &PunchSettings{Mode: "sockets", SeedGrace: "61s"}, wantErr: true},
 		{name: "unparsable sprayEvery", punch: &PunchSettings{Mode: "spray", SprayEvery: "soon"}, wantErr: true},
 		{name: "unparsable socketWindow", punch: &PunchSettings{Mode: "sockets", SocketWindow: "later"}, wantErr: true},
 		{name: "unparsable seedGrace", punch: &PunchSettings{Mode: "sockets", SeedGrace: "never"}, wantErr: true},

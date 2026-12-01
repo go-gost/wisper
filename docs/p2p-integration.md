@@ -186,12 +186,24 @@ settings:
 
 ### 手机（Random 侧，配置 API）
 
-`PUT /api/config` 的请求体片段（需要改其它设置时按原样合并进同一个 `p2p`
-对象）：
+**完整的** `PUT /api/config` 请求体（下面的 relay 值只是示例，先 `GET /api/config`
+换成自己的值）：
 
 ```json
-{"p2p":{"punch":{"mode":"sockets"}}}
+{
+  "p2p": {
+    "derp": "wss://relay.example.com/derp",
+    "stun": "relay.example.com:3478",
+    "secure": true,
+    "direct": true,
+    "transport": "kcp",
+    "punch": {"mode": "sockets"}
+  }
+}
 ```
+
+**不要单独 PUT `{"p2p":{"punch":{"mode":"sockets"}}}`**：`PUT /api/config` 会替换整个
+`p2p` 对象，那样会静默清掉 `derp`、`stun`、`direct`、`transport` 等设置。
 
 `GET /api/config` 在配置过该块时回显 `p2p.punch`；`PUT` 先在 `PunchSettings.Validate`
 里校验 mode、计数和时长，错误直接 HTTP 400，不写入配置也不重建 host。只要
@@ -210,7 +222,7 @@ punch 任一字段发生变化，`p2pHostSig` 就会变化并重建共享 host�
 | `sprayEvery` / `spray_every` | 2s | 非负，显式值至少 1s |
 | `sockets` | 150 | 非负，>512 由 p2p 夹到 512 |
 | `socketWindow` / `socket_window` | 20s | 非空时不超过 60s |
-| `seedGrace` / `seed_grace` | 500ms | 非负（wisper）；p2p 还限制 ≤60s |
+| `seedGrace` / `seed_grace` | 500ms | 非负，非空时不超过 60s（wisper 与 p2p 都拒绝） |
 
 ### 验证与发布交接
 

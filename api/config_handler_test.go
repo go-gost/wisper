@@ -131,8 +131,15 @@ func TestConfigP2PPunchInvalid(t *testing.T) {
 		name  string
 		punch map[string]any
 	}{
-		{name: "unknown mode", punch: map[string]any{"mode": "sprayx", "spray_every": "2s"}},
-		{name: "spray too fast", punch: map[string]any{"mode": "spray", "spray_every": "500ms"}},
+		{name: "unknown mode", punch: map[string]any{
+			"mode": "sprayx", "after_rounds": 99, "spray_every": "2s",
+		}},
+		{name: "spray too fast", punch: map[string]any{
+			"mode": "spray", "after_rounds": 99, "spray_every": "500ms",
+		}},
+		{name: "seed grace above one minute", punch: map[string]any{
+			"mode": "spray", "spray_every": "2s", "seed_grace": "61s",
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
@@ -144,18 +151,15 @@ func TestConfigP2PPunchInvalid(t *testing.T) {
 				Mode: "spray", AfterRounds: 3, SprayPorts: 512, SprayEvery: "2s",
 				Sockets: 150, SocketWindow: "20s", SeedGrace: "500ms",
 			}
+			expected := *saved // independent snapshot: PUT must not mutate the saved pointer
 			config.Set(&config.Config{Settings: &config.Settings{P2P: &config.P2PSettings{
 				Derp: "wss://relay.example/derp", Punch: saved,
 			}}})
 			old := runningConfigEntryPoint(t)
 
 			resp, body := putJSON(t, srv.URL+"/api/config", map[string]any{"p2p": map[string]any{
-				"derp": "wss://relay.example/derp",
-				"punch": map[string]any{
-					"mode":         tc.punch["mode"],
-					"after_rounds": 99,
-					"spray_every":  tc.punch["spray_every"],
-				},
+				"derp":  "wss://relay.example/derp",
+				"punch": tc.punch,
 			}})
 			if resp.StatusCode != http.StatusBadRequest {
 				t.Fatalf("PUT invalid punch = %d: %v, want 400", resp.StatusCode, body)
@@ -163,8 +167,8 @@ func TestConfigP2PPunchInvalid(t *testing.T) {
 			if msg, _ := body["error"].(string); !strings.Contains(msg, "punch.") {
 				t.Errorf("error = %q, want the punch validation error", msg)
 			}
-			if got := config.Get().Settings.P2P.Punch; !reflect.DeepEqual(got, saved) {
-				t.Errorf("saved punch after 400 = %+v, want %+v", got, saved)
+			if got := config.Get().Settings.P2P.Punch; !reflect.DeepEqual(got, &expected) {
+				t.Errorf("saved punch after 400 = %+v, want %+v", got, &expected)
 			}
 			if got := entrypoint.Get(old.ID()); got != old {
 				t.Errorf("invalid punch rebuilt the host: %v", got)

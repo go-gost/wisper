@@ -263,3 +263,27 @@ git commit -m "docs(wisper): document the p2p punch wiring"
 - Build the phone APK (requires Docker; this pod has none) or use the existing APK with the phone YAML/API `p2p.punch.mode: sockets`.
 - Run Task 9 field verification: hub log `direct established ... peerAddr=39.144.43.x`, doctor `punch mode: spray`, and the `off` control stays on relay.
 - Until then, release notes must say the feature is **field-unverified**. Suggested wording: "Optional cone ↔ random p2p punch fallback (`p2p.punch.mode`: `spray` on the hub, `sockets` on the phone); YAML/API only, no UI yet; field-unverified pending pi + Pixel 9 validation."
+
+---
+
+## Final whole-branch review fix wave
+
+**Important — `Validate` missed p2p's `seedGrace` upper bound.** p2p's
+`resolvePunch` rejects `seedGrace > 60s` at host build, but wisper accepted it,
+so a PUT with `"seed_grace": "61s"` returned 200, saved the invalid config and
+rebuilt the host before failing later in `p2pHostConfig`. Added the symmetric
+60s check, with the same shared window helper used for `socketWindow`, plus
+config and API regression cases. The docs now state that wisper enforces the
+cap itself. Minors fixed in the same pass: production-entry-point `P2PConfig`
+rejection rows for every invalid category, an independent expected snapshot in
+the "saved config unchanged after 400" API test, and a complete (non-partial)
+`p2p` object plus explicit warning in `docs/p2p-integration.md`'s API example.
+
+**Implementation record**
+
+- Date/status: 2026-12-01; complete.
+- Repo/commit: wisper (`github.com/go-gost/wisper`), branch `feat/p2p-punch-wiring`; fix commit `fix(config): enforce the p2p seed grace bound` (this commit; SHA inlined in the follow-up docs commit).
+- Files changed: `config/config.go` (`maxPunchWindow`, shared `checkWindow` bound used by both `socketWindow` and `seedGrace`); `config/punch_test.go` (`P2PConfig` rejection rows for unknown mode, negative counts, sub-second spray, >60s windows; `Validate` seedGrace row); `api/config_handler_test.go` (independent pre-PUT snapshot, full invalid-body table rows, 61s seedGrace 400 row); `README.md` and `docs/p2p-integration.md` (wisper-enforced cap, full API object and partial-PUT warning); this plan (this record).
+- Tests/commands and results: RED `GOWORK=off go test ./config -run 'TestPunchSettings' -count=1` failed on `Validate()/P2PConfig() error = <nil>` for `seedGrace: "61s"`; RED `GOWORK=off go test ./api -run 'TestConfigP2PPunchInvalid' -count=1` failed with `PUT invalid punch = 200` for the same input. GREEN focused `GOWORK=off go test ./config -run 'TestPunchSettings' -count=1` and `GOWORK=off go test ./api -run 'TestConfigP2PPunch' -count=1` both passed. Full focused suites: `GOWORK=off go test ./config -count=1` ok (0.235s), `GOWORK=off go test ./api -count=1` ok (130.046s); `GOWORK=off go build ./...` passed; `gofmt -l .` and `git diff --check` produced no output. The 45s tunnel suite was skipped because no `tunnel/` code changed; the known-flaky full-repo suite was not run by instruction.
+- Review findings and fixes: this is the fix for the final whole-branch review's one Important finding and its four Minors (three low-risk ones plus the optional helper). No new findings; no p2p version/wire change, no UI work, no release execution, no Task 9.
+- Deferred items/limitations: UI remains unwired and Task 9 field verification is still outstanding; numeric budget clamps remain p2p's responsibility. Full report: `.superpowers/sdd/2026-12-01-wisper-p2p-punch-wiring/final-fix-report.md`.
