@@ -1,0 +1,265 @@
+# wisper p2p Punch Wiring Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Expose the released p2p Cone ↔ Random fallback (`p2p v0.15.12`, `p2p.PunchConfig`) through wisper's settings, host builder, and config API so the hub can be `spray`, the phone `sockets`, and a save rebuilds the p2p host — without touching the p2p wire or UI.
+
+**Architecture:** wisper already carries `P2PSettings` (config), builds one process-wide p2p host from it (`p2pHostConfig`) and invalidates the host when its signature changes (`p2pHostSig`). This plan adds a `PunchSettings` block to `P2PSettings`, converts it to `p2p.PunchConfig` in `p2pHostConfig`, includes it in `p2pHostSig`, and mirrors it through the GET/PUT config API with validation. The UI is intentionally deferred; the hub uses YAML, the phone uses YAML/API.
+
+**Tech Stack:** Go, wisper module, `gopkg.in/yaml.v3`, existing `p2p v0.15.12`; no new dependencies.
+
+**Spec:** `p2p/docs/superpowers/specs/2026-11-28-p2p-cone-random-punch-design.md` (section 4.1 and the "wisper" bullet).
+
+## Global Constraints
+
+- wisper `go.mod` already pins `github.com/go-gost/p2p v0.15.12`; do not change the p2p version in this plan.
+- `P2PSettings.Punch` nil, empty, or `mode: off` must reproduce today's behavior exactly: `p2pHostConfig` leaves `p2p.Config.Punch` nil and the host does not advertise the spray cap.
+- Durations in `PunchSettings` are human-readable strings (`sprayEvery`, `socketWindow`, `seedGrace`), matching `QUICSettings`/`P2PTimeoutsSettings`; map them to `p2p.PunchConfig` `time.Duration`.
+- Mode is `""`/`off`/`spray`/`sockets`; invalid modes and unparsable/negative durations are rejected before the host changes.
+- `p2pHostSig` must include every field that affects the host: a change to any punch field triggers `p2pHost.rebuild`/recreate exactly like `IPv6`/`Transport`.
+- No UI work (web-src); no gRPC/proto changes; no p2p wire changes.
+- Code comments English only; tests use `GOWORK=off`; never push unless the release step explicitly says so.
+- One task commit per task with its Implementation record; the record names the task commit SHA (follow-up docs commit if needed).
+
+## Review Focus
+
+- A `PUT /api/config` that adds `punch.mode: spray` rebuilds the host and old behavior is untouched when the block is absent.
+- An invalid mode/duration is rejected without mutating the saved config or rebuilding the host.
+- `p2pHostSig` changes for every punch field; a same-value save does not rebuild.
+- The hub YAML and phone YAML/API produce the intended roles (`spray`/`sockets`) and the phone still works with the block omitted.
+- A p2p `PunchConfig` error from `p2pHostConfig` surfaces through the config API and does not leave a half-built host.
+
+---
+
+### Task 1: `PunchSettings` config, parsing, and validation
+
+**Files:**
+- Modify: `config/config.go` (`P2PSettings`, add `PunchSettings`)
+- Test: `config/config_test.go` (or a new `config/punch_test.go`)
+
+**Interfaces:**
+- `type PunchSettings struct { Mode string; AfterRounds int; SprayPorts int; SprayEvery, SocketWindow, SeedGrace string }` with `yaml:"mode"`/`json:"mode"` style tags and `omitempty`
+- `func (p *PunchSettings) Validate() error`
+- `func (p *PunchSettings) P2PConfig() (*p2p.PunchConfig, error)`
+- `P2PSettings.Punch *PunchSettings` (`yaml:"punch,omitempty" json:"punch,omitempty"`)
+
+Behavior:
+- nil/zero/`off` -> `P2PConfig` returns `nil, nil`.
+- `spray`/`sockets` accepted; other modes rejected.
+- Empty duration strings -> `0` (p2p defaults); non-empty parsed by `time.ParseDuration`; negative rejected.
+- Delegate the numeric clamps to p2p's resolver where possible; `Validate` rejects obviously bad values (negative counts, `sprayEvery < 1s`, `socketWindow > 60s`) so the API fails before rebuilding.
+- YAML/JSON round-trip preserves the block; `omitempty` means an absent block stays absent.
+
+- [ ] **Step 1: Write the failing test**
+
+`config/punch_test.go`:
+```go
+func TestPunchSettingsYAMLRoundTrip(t *testing.T) { /* unmarshal a p2p.punch block, assert every field, marshal back */ }
+func TestPunchSettingsP2PConfig(t *testing.T) {
+    // nil / off -> nil
+    // spray with durations -> *p2p.PunchConfig{Mode:"spray", SprayEvery:2s, ...}
+}
+func TestPunchSettingsValidate(t *testing.T) {
+    // sprayx, negative counts, sprayEvery 500ms, socketWindow 61s -> error
+}
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `GOWORK=off go test ./config -run 'TestPunchSettings' -count=1`
+Expected: FAIL — `PunchSettings` undefined.
+
+- [ ] **Step 3: Implement `PunchSettings` and `P2PSettings.Punch`**
+
+Add the type and methods in `config/config.go`; import `p2p` if not already imported for `Faults`; use `time.ParseDuration`; keep the p2p defaults by leaving zero fields zero.
+
+- [ ] **Step 4: Run tests to verify they pass**
+
+Run: `GOWORK=off go test ./config -run 'TestPunchSettings' -count=1`
+Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add config/config.go config/punch_test.go docs/superpowers/plans/2026-12-01-wisper-p2p-punch-wiring.md
+git commit -m "feat(config): add p2p punch settings"
+```
+
+**Implementation record**
+
+- Date/status:
+- Repo/commit:
+- Files changed:
+- Tests/commands and results:
+- Review findings and fixes:
+- Deferred items/limitations:
+
+---
+
+### Task 2: Host builder and signature include the punch block
+
+**Files:**
+- Modify: `tunnel/p2p_host.go` (`p2pHostConfig`, `p2pHostSig`)
+- Test: `tunnel/p2p_host_test.go`
+
+**Interfaces:**
+- `p2pHostConfig(settings *cfg.Settings, hexKey string) (*p2p.Config, error)` sets `conf.Punch` from `settings.P2P.Punch.P2PConfig()` and returns its error.
+- `p2pHostSig(s *cfg.Settings) string` includes the punch block (nil/empty distinction and every field); a punch change rebuilds the host.
+
+Behavior:
+- `P2P.Punch == nil` -> `conf.Punch == nil`, signature unchanged from today for that block.
+- A valid `spray`/`sockets` block -> `conf.Punch` populated; a change to any field changes the signature.
+- An invalid block returns an error from `p2pHostConfig` before the host is replaced.
+
+- [ ] **Step 1: Write the failing test**
+
+`tunnel/p2p_host_test.go`:
+```go
+func TestP2PHostConfigPunch(t *testing.T) {
+    // nil -> conf.Punch nil
+    // spray -> conf.Punch.Mode == "spray", SprayEvery == 2s
+    // invalid mode -> error
+}
+func TestP2PHostSigIncludesPunch(t *testing.T) {
+    // base == same; mode/duration change -> different; nil vs empty -> different
+}
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `GOWORK=off go test ./tunnel -run 'TestP2PHostConfigPunch|TestP2PHostSigIncludesPunch' -count=1`
+Expected: FAIL — `conf.Punch` not set / sig identical.
+
+- [ ] **Step 3: Implement**
+
+In `p2pHostConfig`, after the existing settings mapping, convert and assign `Punch`; return the error. In `p2pHostSig`, include the punch block exactly as the other p2p settings do (the existing signature code shows the pattern).
+
+- [ ] **Step 4: Run tests to verify they pass**
+
+Run: `GOWORK=off go test ./tunnel -run 'TestP2PHostConfigPunch|TestP2PHostSigIncludesPunch' -count=1`
+Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add tunnel/p2p_host.go tunnel/p2p_host_test.go docs/superpowers/plans/2026-12-01-wisper-p2p-punch-wiring.md
+git commit -m "feat(tunnel): build the p2p host with punch settings"
+```
+
+**Implementation record**
+
+- Date/status:
+- Repo/commit:
+- Files changed:
+- Tests/commands and results:
+- Review findings and fixes:
+- Deferred items/limitations:
+
+---
+
+### Task 3: Config API round-trip, validation, and host rebuild
+
+**Files:**
+- Modify: `api/config_handler.go` (`P2PSettingsResp`, GET, PUT, `validateP2PSettings`, `p2pChanged`)
+- Test: `api/config_handler_test.go` (or `api/p2p_test.go`)
+
+**Interfaces:**
+- `P2PSettingsResp.Punch *config.PunchSettings` (`json:"punch,omitempty"`)
+- GET copies `cfg.Settings.P2P.Punch`; PUT maps it back and calls `Validate`/`P2PConfig` before saving.
+- `p2pChanged` includes punch changes; a change triggers the existing `p2pHost` rebuild.
+- Invalid punch -> HTTP 400 with the validation error; no save, no rebuild.
+
+- [ ] **Step 1: Write the failing test**
+
+`api/config_handler_test.go`:
+```go
+func TestConfigP2PPunchRoundTrip(t *testing.T) {
+    // GET -> no punch; PUT spray; GET -> spray + durations; host rebuild called
+}
+func TestConfigP2PPunchInvalid(t *testing.T) {
+    // PUT mode "sprayx" / sprayEvery "500ms" -> 400; saved config unchanged
+}
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `GOWORK=off go test ./api -run 'TestConfigP2PPunch' -count=1`
+Expected: FAIL — unknown field / no rebuild.
+
+- [ ] **Step 3: Implement**
+
+Add `Punch` to the response/request mapping; validate with `PunchSettings.Validate()`; include it in the `p2pChanged` comparison and the `cfg.Settings.P2P` assignment; keep the existing rebuild path.
+
+- [ ] **Step 4: Run tests to verify they pass**
+
+Run:
+`GOWORK=off go test ./api -run 'TestConfigP2PPunch' -count=1`
+`GOWORK=off go test ./config ./tunnel ./api -count=1`
+Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add api/config_handler.go api/config_handler_test.go docs/superpowers/plans/2026-12-01-wisper-p2p-punch-wiring.md
+git commit -m "feat(api): expose p2p punch settings"
+```
+
+**Implementation record**
+
+- Date/status:
+- Repo/commit:
+- Files changed:
+- Tests/commands and results:
+- Review findings and fixes:
+- Deferred items/limitations:
+
+---
+
+### Task 4: Hub/phone configuration, docs, and release handoff
+
+**Files:**
+- Modify: `docs/` or the repo's example config (`wisper.yaml` sample) and the release notes/plan
+- Test: the YAML/API examples are loaded in a test or a documented `go test` fixture
+
+**Interfaces:**
+- Hub YAML: `p2p: { punch: { mode: spray } }`; phone YAML/API: `punch: { mode: sockets }`.
+- The block is optional; omitting it preserves today's behavior.
+- Document that the UI is not wired yet and the feature is field-unverified until Task 9 (real pi + Pixel 9).
+
+- [ ] **Step 1: Add the example and a load test**
+
+Add the hub/phone examples to the sample config/doc; add a test or fixture that loads them through `config` and asserts the parsed punch block.
+
+- [ ] **Step 2: Run the load test**
+
+Run: `GOWORK=off go test ./config -run 'TestPunchExample' -count=1`
+Expected: PASS (or the existing config loader test covers it).
+
+- [ ] **Step 3: Update the plan/release notes**
+
+Record the hub/phone settings, the API behavior, the UI deferral, and the field-verification requirement.
+
+- [ ] **Step 4: Commit**
+
+```bash
+git add docs config api tunnel docs/superpowers/plans/2026-12-01-wisper-p2p-punch-wiring.md
+git commit -m "docs(p2p): document the punch wiring"
+```
+
+**Implementation record**
+
+- Date/status:
+- Repo/commit:
+- Files changed:
+- Tests/commands and results:
+- Review findings and fixes:
+- Deferred items/limitations:
+
+---
+
+## Release handoff (after the plan)
+
+- Build/verify the hub image (`gogost/wisper:latest` from wisper `main`); deploy on the pi with `docker compose pull && docker compose up -d`; set hub `p2p.punch.mode: spray` in the hub YAML.
+- Build the phone APK (requires Docker; this pod has none) or use the existing APK with the phone YAML/API `p2p.punch.mode: sockets`.
+- Run Task 9 field verification: hub log `direct established ... peerAddr=39.144.43.x`, doctor `punch mode: spray`, and the `off` control stays on relay.
+- Until then, release notes must say the feature is **field-unverified**.
