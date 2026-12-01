@@ -63,3 +63,6 @@ tunnel/entrypoint/wisper.yaml.bak
 
 # local git worktrees
 .worktrees/
+
+# SDD scratch (per-plan workspace/ledger)
+.superpowers/
