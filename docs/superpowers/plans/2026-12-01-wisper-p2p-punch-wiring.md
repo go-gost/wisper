@@ -169,7 +169,7 @@ git commit -m "feat(tunnel): build the p2p host with punch settings"
 - `p2pChanged` includes punch changes; a change triggers the existing `p2pHost` rebuild.
 - Invalid punch -> HTTP 400 with the validation error; no save, no rebuild.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `api/config_handler_test.go`:
 ```go
@@ -181,23 +181,23 @@ func TestConfigP2PPunchInvalid(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `GOWORK=off go test ./api -run 'TestConfigP2PPunch' -count=1`
 Expected: FAIL — unknown field / no rebuild.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 Add `Punch` to the response/request mapping; validate with `PunchSettings.Validate()`; include it in the `p2pChanged` comparison and the `cfg.Settings.P2P` assignment; keep the existing rebuild path.
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run:
 `GOWORK=off go test ./api -run 'TestConfigP2PPunch' -count=1`
 `GOWORK=off go test ./config ./tunnel ./api -count=1`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add api/config_handler.go api/config_handler_test.go docs/superpowers/plans/2026-12-01-wisper-p2p-punch-wiring.md
@@ -206,12 +206,12 @@ git commit -m "feat(api): expose p2p punch settings"
 
 **Implementation record**
 
-- Date/status:
-- Repo/commit:
-- Files changed:
-- Tests/commands and results:
-- Review findings and fixes:
-- Deferred items/limitations:
+- Date/status: 2026-12-01; complete.
+- Repo/commit: wisper (`github.com/go-gost/wisper`), branch `feat/p2p-punch-wiring`; task subject `feat(api): expose p2p punch settings` (this commit; SHA inlined by a follow-up docs commit).
+- Files changed: `api/config_handler.go` (`P2PSettingsResp.Punch`, GET/PUT mapping, `punchSettingsEqual` in the change gate, `PunchSettings.Validate` in `validateP2PSettings`); `api/config_handler_test.go` (new round-trip/rebuild and rejection tests); this plan (Task 3 record and checkboxes).
+- Tests/commands and results: RED `GOWORK=off go test ./api -run 'TestConfigP2PPunch' -count=1 -v` failed for the intended reasons — punch missing from the PUT response, invalid mode/duration accepted with 200, and a punch-only change not rebuilding the running host consumer. GREEN the same command passed (2 tests, 2 subtests); `GOWORK=off go test ./config ./tunnel ./api -count=1` passed (0.216s / 45.084s / 134.742s); `GOWORK=off go build ./...` passed; `GOWORK=off go vet ./api` and `git diff --check` passed; `gofmt` applied to both Go files.
+- Review findings and fixes: self-review confirmed validation runs before `cfg.Get()`/save, the fresh `config.P2PSettings` literal never mutates the shallow-copied previous `Punch` pointer, value comparison makes a punch-only edit change the host signature while an identical save does not, and GET omits `punch` for an unconfigured block. The first test draft failed for a non-feature reason (a non-UUID entrypoint ID); the fixture was corrected before the recorded RED run. No further findings after GREEN.
+- Deferred items/limitations: `Punch.Validate` is called explicitly rather than `P2PConfig` (which validates again at host build); the API rejects bad values before saving, and p2p still clamps numeric budgets when the host is built. UI controls and documentation remain out of Task 3 (Task 4 handles docs; UI is out of scope). No field verification performed.
 
 ---
 

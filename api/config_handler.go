@@ -41,6 +41,7 @@ type P2PSettingsResp struct {
 	QUIC      *config.QUICSettings        `json:"quic,omitempty"`
 	Timeouts  *config.P2PTimeoutsSettings `json:"timeouts,omitempty"`
 	Faults    *p2p.FaultsConfig           `json:"faults,omitempty"`
+	Punch     *config.PunchSettings       `json:"punch,omitempty"`
 }
 
 func handleGetConfig(w http.ResponseWriter, r *http.Request) {
@@ -69,6 +70,7 @@ func handleGetConfig(w http.ResponseWriter, r *http.Request) {
 			QUIC:      settings.P2P.QUIC,
 			Timeouts:  settings.P2P.Timeouts,
 			Faults:    settings.P2P.Faults,
+			Punch:     settings.P2P.Punch,
 		}
 	}
 
@@ -131,7 +133,8 @@ func handleUpdateConfig(w http.ResponseWriter, r *http.Request) {
 			!boolPtrEqual(prev.IPv6, req.P2P.IPv6) ||
 			!quicSettingsEqual(prev.QUIC, req.P2P.QUIC) ||
 			!timeoutsSettingsEqual(prev.Timeouts, req.P2P.Timeouts) ||
-			!faultsEqual(prev.Faults, req.P2P.Faults)
+			!faultsEqual(prev.Faults, req.P2P.Faults) ||
+			!punchSettingsEqual(prev.Punch, req.P2P.Punch)
 	}
 
 	if req.Server != nil {
@@ -169,6 +172,7 @@ func handleUpdateConfig(w http.ResponseWriter, r *http.Request) {
 			QUIC:      req.P2P.QUIC,
 			Timeouts:  req.P2P.Timeouts,
 			Faults:    req.P2P.Faults,
+			Punch:     req.P2P.Punch,
 		}
 	}
 
@@ -218,6 +222,15 @@ func faultsEqual(a, b *p2p.FaultsConfig) bool {
 	return *a == *b
 }
 
+// punchSettingsEqual compares two optional punch blocks by value. It is
+// nil-aware; all PunchSettings fields are comparable.
+func punchSettingsEqual(a, b *config.PunchSettings) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
+}
+
 // quicSettingsEqual compares two optional QUIC blocks by value.
 func quicSettingsEqual(a, b *config.QUICSettings) bool {
 	if a == nil || b == nil {
@@ -258,6 +271,11 @@ func validateP2PSettings(p *P2PSettingsResp) error {
 		return err
 	}
 	if _, err := tunnel.P2PTimeouts(s); err != nil {
+		return err
+	}
+	// Validate before the save: PUT shallow-copies the previous settings, so
+	// a rejected punch must never reach the stored config or the host rebuild.
+	if err := p.Punch.Validate(); err != nil {
 		return err
 	}
 	return nil
