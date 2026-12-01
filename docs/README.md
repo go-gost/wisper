@@ -2,6 +2,7 @@
 
 | 文档 | 说明 |
 |---|---|
+| [reference.md](reference.md) | 完整技术与 API 参考（配置项、REST API、多平台构建与架构） |
 | [flutter-ui-design.md](flutter-ui-design.md) | Flutter UI 设计规范 |
 | [implementation-plan.md](implementation-plan.md) | Flutter UI 实施计划 |
 | [lit-web-rewrite-plan.md](lit-web-rewrite-plan.md) | Lit Web 前端重写计划 |
