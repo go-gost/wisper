@@ -7,8 +7,9 @@ import (
 	"testing"
 )
 
-// TestPunchExample loads the documented hub/phone examples through the same
-// file and JSON paths wisper uses at startup and through PUT /api/config.
+// TestPunchExample loads the documented hub/phone examples through the
+// production config loader and decodes the API example with the same JSON tags
+// used by PUT /api/config.
 func TestPunchExample(t *testing.T) {
 	for _, tt := range []struct {
 		name string

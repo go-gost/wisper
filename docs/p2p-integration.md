@@ -199,7 +199,9 @@ punch 任一字段发生变化，`p2pHostSig` 就会变化并重建共享 host�
 隧道/入口点重连）；同值保存不重建。**UI 尚未接线**，只能走 YAML/API。
 
 可选字段（YAML 用 p2p 的 camelCase，JSON/API 用 wisper 的 snake_case；空值
-沿用 p2p 内置默认）：
+沿用 p2p 内置默认）。三个时长字段在 JSON/API 里必须是**字符串**，由
+`time.ParseDuration` 解析，例如 `"spray_every": "2s"`、`"socket_window": "20s"`、
+`"seed_grace": "500ms"`；写成数字（如 `"spray_every": 2`）会被 API 拒绝并返回 400：
 
 | YAML / JSON | 默认 | 约束 |
 |---|---|---|
