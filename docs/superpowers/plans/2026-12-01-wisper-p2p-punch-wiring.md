@@ -38,7 +38,7 @@
 - Test: `config/config_test.go` (or a new `config/punch_test.go`)
 
 **Interfaces:**
-- `type PunchSettings struct { Mode string; AfterRounds int; SprayPorts int; SprayEvery, SocketWindow, SeedGrace string }` with `yaml:"mode"`/`json:"mode"` style tags and `omitempty`
+- `type PunchSettings struct { Mode string; AfterRounds int; SprayPorts int; Sockets int; SprayEvery, SocketWindow, SeedGrace string }` with `yaml:"mode"`/`json:"mode"` style tags and `omitempty` (the p2p design §4.1 includes `Sockets`; the YAML keys follow the p2p/PunchConfig camelCase, the JSON keys follow wisper snake_case)
 - `func (p *PunchSettings) Validate() error`
 - `func (p *PunchSettings) P2PConfig() (*p2p.PunchConfig, error)`
 - `P2PSettings.Punch *PunchSettings` (`yaml:"punch,omitempty" json:"punch,omitempty"`)
