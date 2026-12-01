@@ -1008,10 +1008,11 @@ func TestP2PHostSigIncludesTransportAndAdvanced(t *testing.T) {
 // the build instead of reaching the host.
 func TestP2PHostConfigPunch(t *testing.T) {
 	tests := []struct {
-		name    string
-		punch   *cfg.PunchSettings
-		want    *p2p.PunchConfig
-		wantErr bool
+		name          string
+		punch         *cfg.PunchSettings
+		want          *p2p.PunchConfig
+		wantErr       bool
+		wantErrPrefix string
 	}{
 		{
 			name:  "absent block keeps the existing direct path",
@@ -1052,14 +1053,16 @@ func TestP2PHostConfigPunch(t *testing.T) {
 			},
 		},
 		{
-			name:    "unknown mode",
-			punch:   &cfg.PunchSettings{Mode: "sprayx"},
-			wantErr: true,
+			name:          "unknown mode",
+			punch:         &cfg.PunchSettings{Mode: "sprayx"},
+			wantErr:       true,
+			wantErrPrefix: "p2p punch config: ",
 		},
 		{
-			name:    "unparsable duration",
-			punch:   &cfg.PunchSettings{Mode: "spray", SprayEvery: "soon"},
-			wantErr: true,
+			name:          "unparsable duration",
+			punch:         &cfg.PunchSettings{Mode: "spray", SprayEvery: "soon"},
+			wantErr:       true,
+			wantErrPrefix: "p2p punch config: ",
 		},
 	}
 	for _, tc := range tests {
@@ -1073,6 +1076,9 @@ func TestP2PHostConfigPunch(t *testing.T) {
 			if tc.wantErr {
 				if err == nil {
 					t.Fatal("p2pHostConfig accepted an invalid punch block")
+				}
+				if tc.wantErrPrefix != "" && !strings.HasPrefix(err.Error(), tc.wantErrPrefix) {
+					t.Fatalf("p2pHostConfig error = %q, want prefix %q", err, tc.wantErrPrefix)
 				}
 				return
 			}
@@ -1159,6 +1165,73 @@ func TestP2PHostInvalidPunchKeepsLiveHost(t *testing.T) {
 	}
 	if m.host != host {
 		t.Fatal("an invalid punch block replaced the live host")
+	}
+}
+
+// TestP2PHostAcquireFailureKeepsTeardownArmed catches a failed acquire that
+// cancels the zero-ref grace timer: the host would stay live and unowned, with
+// its relay registration held forever. A successful release arms the timer,
+// then a config error must leave it armed so the host still goes away.
+func TestP2PHostAcquireFailureKeepsTeardownArmed(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	const derp = "wss://127.0.0.1:1/derp"
+	cfg.Set(&cfg.Config{Settings: &cfg.Settings{P2P: &cfg.P2PSettings{Derp: derp, Direct: &directOff}}})
+
+	m := p2pHost
+	if m.refs != 0 || m.host != nil {
+		t.Fatal("manager is not idle: a previous test leaked a reference")
+	}
+	t.Cleanup(func() {
+		m.mu.Lock()
+		m.cancelTeardownLocked()
+		m.teardownLocked()
+		m.mu.Unlock()
+	})
+	oldGrace := p2pHostTeardownGrace
+	p2pHostTeardownGrace = 50 * time.Millisecond
+	t.Cleanup(func() { p2pHostTeardownGrace = oldGrace })
+
+	if _, err := m.acquire(context.Background()); err != nil {
+		t.Fatalf("acquire: %v", err)
+	}
+	m.release()
+	m.mu.Lock()
+	armed := m.teardown != nil
+	m.mu.Unlock()
+	if !armed {
+		t.Fatal("release did not arm the grace teardown")
+	}
+
+	cfg.Set(&cfg.Config{Settings: &cfg.Settings{P2P: &cfg.P2PSettings{
+		Derp:   derp,
+		Direct: &directOff,
+		Punch:  &cfg.PunchSettings{Mode: "sprayx"},
+	}}})
+	if _, err := m.acquire(context.Background()); err == nil {
+		t.Fatal("acquire accepted an invalid punch block")
+	}
+
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		m.mu.Lock()
+		gone := m.host == nil
+		m.mu.Unlock()
+		if gone {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("failed acquire cancelled the pending teardown; the host is still live with zero refs")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	m.mu.Lock()
+	refs, pending := m.refs, m.teardown != nil
+	m.mu.Unlock()
+	if refs != 0 {
+		t.Fatalf("refs = %d, want 0", refs)
+	}
+	if pending {
+		t.Fatal("teardown timer is still armed after it ran")
 	}
 }
 

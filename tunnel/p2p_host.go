@@ -420,7 +420,6 @@ func (m *p2pHostManager) acquire(ctx context.Context) (*endpoint.Endpoint, error
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	m.cancelTeardownLocked()
 	settings := cfg.Get().Settings
 	sig := p2pHostSig(settings)
 	// Validate and build the new config before tearing down a live host: a bad
@@ -433,6 +432,9 @@ func (m *p2pHostManager) acquire(ctx context.Context) (*endpoint.Endpoint, error
 			return nil, err
 		}
 	}
+	// Only cancel a pending grace teardown once the config is valid: a failed
+	// acquire must leave the zero-ref host on its way out.
+	m.cancelTeardownLocked()
 	// The host captures its settings when it is built, so a changed relay,
 	// STUN or direct path must replace it. A settings update restarts every
 	// running consumer (RestartRunning in both packages), so a holder left here
