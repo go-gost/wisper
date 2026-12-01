@@ -60,3 +60,6 @@ tunnel/entrypoint/wisper.yaml
 # Backup left next to the test config
 api/wisper.yaml.bak
 tunnel/entrypoint/wisper.yaml.bak
+
+# local git worktrees
+.worktrees/
