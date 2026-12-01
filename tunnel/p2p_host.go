@@ -423,6 +423,16 @@ func (m *p2pHostManager) acquire(ctx context.Context) (*endpoint.Endpoint, error
 	m.cancelTeardownLocked()
 	settings := cfg.Get().Settings
 	sig := p2pHostSig(settings)
+	// Validate and build the new config before tearing down a live host: a bad
+	// saved settings file must fail without leaving consumers without a host.
+	var conf *p2p.Config
+	if m.host == nil || m.sig != sig {
+		var err error
+		conf, err = p2pHostConfig(settings, "")
+		if err != nil {
+			return nil, err
+		}
+	}
 	// The host captures its settings when it is built, so a changed relay,
 	// STUN or direct path must replace it. A settings update restarts every
 	// running consumer (RestartRunning in both packages), so a holder left here
@@ -436,10 +446,7 @@ func (m *p2pHostManager) acquire(ctx context.Context) (*endpoint.Endpoint, error
 		if err != nil {
 			return nil, fmt.Errorf("p2p identity: %w", err)
 		}
-		conf, err := p2pHostConfig(settings, hexKey)
-		if err != nil {
-			return nil, err
-		}
+		conf.Key = hexKey
 		host, err := endpoint.New(conf)
 		if err != nil {
 			return nil, fmt.Errorf("p2p host: %w", err)
@@ -471,6 +478,13 @@ func p2pHostConfig(settings *cfg.Settings, hexKey string) (*p2p.Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("p2p timeouts: %w", err)
 	}
+	var punch *p2p.PunchConfig
+	if settings != nil && settings.P2P != nil {
+		punch, err = settings.P2P.Punch.P2PConfig()
+		if err != nil {
+			return nil, fmt.Errorf("p2p punch config: %w", err)
+		}
+	}
 	direct := P2PDirect(settings)
 	conf := &p2p.Config{
 		Derp:      P2PDerpURL(settings),
@@ -481,6 +495,7 @@ func p2pHostConfig(settings *cfg.Settings, hexKey string) (*p2p.Config, error) {
 		Transport: P2PTransport(settings),
 		QUIC:      quicCfg,
 		Timeouts:  timeouts,
+		Punch:     punch,
 	}
 	conf.TLS = P2PTLSConfig(settings)
 	conf.Faults = P2PFaults(settings)
@@ -563,9 +578,20 @@ func p2pHostSig(s *cfg.Settings) string {
 		return ""
 	}
 	p := s.P2P
-	return fmt.Sprintf("derp=%s|stun=%s|direct=%s|ipv6=%s|secure=%s|ca=%s|transport=%s|quic=%s|smux=%s|faults=%s",
+	return fmt.Sprintf("derp=%s|stun=%s|direct=%s|ipv6=%s|secure=%s|ca=%s|transport=%s|quic=%s|smux=%s|faults=%s|punch=%s",
 		p.Derp, p.Stun, triState(p.Direct), triState(p.IPv6), triState(p.Secure), p.CAFile,
-		p.Transport, p2pQUICSig(p.QUIC), p2pSmuxSig(p.Timeouts), p2pFaultsSig(p.Faults))
+		p.Transport, p2pQUICSig(p.QUIC), p2pSmuxSig(p.Timeouts), p2pFaultsSig(p.Faults),
+		p2pPunchSig(p.Punch))
+}
+
+// p2pPunchSig renders the punch settings into the host build signature. An
+// absent block is an empty component, distinct from an explicit empty block.
+func p2pPunchSig(p *cfg.PunchSettings) string {
+	if p == nil {
+		return ""
+	}
+	return fmt.Sprintf("mode=%s|after=%d|ports=%d|every=%s|sockets=%d|window=%s|grace=%s",
+		p.Mode, p.AfterRounds, p.SprayPorts, p.SprayEvery, p.Sockets, p.SocketWindow, p.SeedGrace)
 }
 
 // p2pQUICSig renders the QUIC block into the host build signature so a

@@ -111,7 +111,7 @@ Behavior:
 - A valid `spray`/`sockets` block -> `conf.Punch` populated; a change to any field changes the signature.
 - An invalid block returns an error from `p2pHostConfig` before the host is replaced.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `tunnel/p2p_host_test.go`:
 ```go
@@ -125,21 +125,21 @@ func TestP2PHostSigIncludesPunch(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `GOWORK=off go test ./tunnel -run 'TestP2PHostConfigPunch|TestP2PHostSigIncludesPunch' -count=1`
 Expected: FAIL — `conf.Punch` not set / sig identical.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 In `p2pHostConfig`, after the existing settings mapping, convert and assign `Punch`; return the error. In `p2pHostSig`, include the punch block exactly as the other p2p settings do (the existing signature code shows the pattern).
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `GOWORK=off go test ./tunnel -run 'TestP2PHostConfigPunch|TestP2PHostSigIncludesPunch' -count=1`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add tunnel/p2p_host.go tunnel/p2p_host_test.go docs/superpowers/plans/2026-12-01-wisper-p2p-punch-wiring.md
@@ -148,12 +148,12 @@ git commit -m "feat(tunnel): build the p2p host with punch settings"
 
 **Implementation record**
 
-- Date/status:
-- Repo/commit:
-- Files changed:
-- Tests/commands and results:
-- Review findings and fixes:
-- Deferred items/limitations:
+- Date/status: 2026-12-01; complete.
+- Repo/commit: wisper (`github.com/go-gost/wisper`), branch `feat/p2p-punch-wiring`; task subject `feat(tunnel): build the p2p host with punch settings` (this commit).
+- Files changed: `tunnel/p2p_host.go` (`p2pHostConfig` maps `settings.P2P.Punch.P2PConfig()` into `p2p.Config.Punch` and propagates its error; `acquire` builds/validates that config before tearing down a live host; `p2pHostSig` plus new `p2pPunchSig` cover every punch field and the absent-vs-empty distinction); `tunnel/p2p_host_test.go` (new config/signature tests and a live-host-preservation test); this plan (Task 2 checkboxes and record).
+- Tests/commands and results: RED `GOWORK=off go test ./tunnel -run 'TestP2PHostConfigPunch|TestP2PHostSigIncludesPunch|TestP2PHostInvalidPunchKeepsLiveHost' -count=1` failed as expected (nil `conf.Punch`, invalid blocks accepted, all punch-field signatures identical, invalid block accepted by `acquire`). GREEN same command passed; `GOWORK=off go test ./tunnel -count=1` passed (44.771s); `GOWORK=off go build ./...` passed; `gofmt -l tunnel/p2p_host.go tunnel/p2p_host_test.go` produced no output. No whole-repo suite run (task scope).
+- Review findings and fixes: self-review found the pre-existing `acquire` order could tear down a live host on a settings-signature change before config validation, so a bad punch block would leave consumers without a host; fixed by building the config before teardown and assigning the identity key afterwards. Also confirmed nil/empty/`off` leave `conf.Punch` nil, an absent punch component is empty and distinct from an explicit empty block, and no new dependencies were added.
+- Deferred items/limitations: the API/GET-PUT mirror and validation remain Task 3, docs remain Task 4, and UI remains out of scope. An explicit `off` block with extra fields still changes the signature (and rebuilds the host) even though `conf.Punch` is nil; this follows the requirement that every field participates in the signature. No field verification performed.
 
 ---
 

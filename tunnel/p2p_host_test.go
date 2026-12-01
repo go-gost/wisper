@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -999,6 +1000,165 @@ func TestP2PHostSigIncludesTransportAndAdvanced(t *testing.T) {
 	}
 	if p2pHostSig(base) == p2pHostSig(smux) {
 		t.Fatal("smux change did not change the host signature")
+	}
+}
+
+// TestP2PHostConfigPunch pins the settings-to-engine boundary: the saved punch
+// block must reach p2p.Config with durations parsed, and a bad block must fail
+// the build instead of reaching the host.
+func TestP2PHostConfigPunch(t *testing.T) {
+	tests := []struct {
+		name    string
+		punch   *cfg.PunchSettings
+		want    *p2p.PunchConfig
+		wantErr bool
+	}{
+		{
+			name:  "absent block keeps the existing direct path",
+			punch: nil,
+		},
+		{
+			name:  "off ignores the other fields",
+			punch: &cfg.PunchSettings{Mode: "off", SprayEvery: "2s", Sockets: 150},
+		},
+		{
+			name: "spray",
+			punch: &cfg.PunchSettings{
+				Mode:        "spray",
+				AfterRounds: 2,
+				SprayPorts:  256,
+				SprayEvery:  "2s",
+			},
+			want: &p2p.PunchConfig{
+				Mode:        "spray",
+				AfterRounds: 2,
+				SprayPorts:  256,
+				SprayEvery:  2 * time.Second,
+			},
+		},
+		{
+			name: "sockets",
+			punch: &cfg.PunchSettings{
+				Mode:         "sockets",
+				Sockets:      150,
+				SocketWindow: "20s",
+				SeedGrace:    "500ms",
+			},
+			want: &p2p.PunchConfig{
+				Mode:         "sockets",
+				Sockets:      150,
+				SocketWindow: 20 * time.Second,
+				SeedGrace:    500 * time.Millisecond,
+			},
+		},
+		{
+			name:    "unknown mode",
+			punch:   &cfg.PunchSettings{Mode: "sprayx"},
+			wantErr: true,
+		},
+		{
+			name:    "unparsable duration",
+			punch:   &cfg.PunchSettings{Mode: "spray", SprayEvery: "soon"},
+			wantErr: true,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &cfg.Settings{P2P: &cfg.P2PSettings{
+				Derp:  "wss://relay.example/derp",
+				Stun:  "192.0.2.1:9",
+				Punch: tc.punch,
+			}}
+			conf, err := p2pHostConfig(s, "test-key")
+			if tc.wantErr {
+				if err == nil {
+					t.Fatal("p2pHostConfig accepted an invalid punch block")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("p2pHostConfig: %v", err)
+			}
+			if !reflect.DeepEqual(conf.Punch, tc.want) {
+				t.Fatalf("p2p.Config.Punch = %+v, want %+v", conf.Punch, tc.want)
+			}
+		})
+	}
+}
+
+// TestP2PHostSigIncludesPunch catches a stale signature: the host captures its
+// punch config, so every field (and the presence of the block itself) must take
+// part in the rebuild decision, while an unchanged save must not churn it.
+func TestP2PHostSigIncludesPunch(t *testing.T) {
+	withPunch := func(p *cfg.PunchSettings) *cfg.Settings {
+		return &cfg.Settings{P2P: &cfg.P2PSettings{
+			Derp:  "wss://relay.example/derp",
+			Punch: p,
+		}}
+	}
+	base := withPunch(&cfg.PunchSettings{Mode: "spray", SprayEvery: "2s"})
+	baseSig := p2pHostSig(base)
+	if same := p2pHostSig(withPunch(&cfg.PunchSettings{Mode: "spray", SprayEvery: "2s"})); same != baseSig {
+		t.Error("equal punch settings produced different host signatures")
+	}
+	if nilSig := p2pHostSig(withPunch(nil)); nilSig == p2pHostSig(withPunch(&cfg.PunchSettings{})) {
+		t.Error("an absent punch block and an empty one produced the same host signature")
+	}
+
+	tests := []struct {
+		name  string
+		punch *cfg.PunchSettings
+		base  *cfg.PunchSettings
+	}{
+		{"mode", &cfg.PunchSettings{Mode: "off"}, &cfg.PunchSettings{Mode: "spray"}},
+		{"afterRounds", &cfg.PunchSettings{AfterRounds: 3}, &cfg.PunchSettings{}},
+		{"sprayPorts", &cfg.PunchSettings{SprayPorts: 512}, &cfg.PunchSettings{}},
+		{"sprayEvery", &cfg.PunchSettings{SprayEvery: "3s"}, &cfg.PunchSettings{SprayEvery: "2s"}},
+		{"sockets", &cfg.PunchSettings{Sockets: 256}, &cfg.PunchSettings{}},
+		{"socketWindow", &cfg.PunchSettings{SocketWindow: "20s"}, &cfg.PunchSettings{}},
+		{"seedGrace", &cfg.PunchSettings{SeedGrace: "500ms"}, &cfg.PunchSettings{}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if p2pHostSig(withPunch(tc.base)) == p2pHostSig(withPunch(tc.punch)) {
+				t.Fatalf("a punch %s change did not change the host signature", tc.name)
+			}
+		})
+	}
+}
+
+// TestP2PHostInvalidPunchKeepsLiveHost pins the failure boundary: rebuilding
+// the config must fail before a live host is torn down, so a bad punch block
+// cannot leave the consumers without a host.
+func TestP2PHostInvalidPunchKeepsLiveHost(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	const derp = "wss://127.0.0.1:1/derp"
+	cfg.Set(&cfg.Config{Settings: &cfg.Settings{P2P: &cfg.P2PSettings{Derp: derp, Direct: &directOff}}})
+
+	m := p2pHost
+	if m.refs != 0 || m.host != nil {
+		t.Fatal("manager is not idle: a previous test leaked a reference")
+	}
+	defer func() {
+		for m.refs > 0 {
+			m.release()
+		}
+	}()
+
+	host, err := m.acquire(context.Background())
+	if err != nil {
+		t.Fatalf("acquire: %v", err)
+	}
+	cfg.Set(&cfg.Config{Settings: &cfg.Settings{P2P: &cfg.P2PSettings{
+		Derp:   derp,
+		Direct: &directOff,
+		Punch:  &cfg.PunchSettings{Mode: "sprayx"},
+	}}})
+	if _, err := m.acquire(context.Background()); err == nil {
+		t.Fatal("acquire accepted an invalid punch block")
+	}
+	if m.host != host {
+		t.Fatal("an invalid punch block replaced the live host")
 	}
 }
 
