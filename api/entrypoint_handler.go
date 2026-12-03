@@ -198,8 +198,8 @@ func validateTungoEntryPoint(r *entrypointCreateRequest) error {
 
 // The two catch-alls a split defaults to when its route list is empty. A device
 // that captures only one address family sends every flow of the other one around
-// the tunnel — the one leak this tool cannot have — so neither catch-all travels
-// without the other.
+// the tunnel, so the default is full capture; an operator who writes a narrower
+// list (including a single family's catch-all) has chosen that trade-off.
 const (
 	catchAllV4 = "0.0.0.0/0"
 	catchAllV6 = "::/0"
@@ -213,14 +213,13 @@ const (
 const tungoDefaultDNS = "192.168.100.100"
 
 // validateTungoSplit normalises the split's device fields in place and before
-// the entrypoint is built, so the value that is stored is the safe one:
+// the entrypoint is built:
 //
 //   - an empty route list defaults to both catch-alls, capturing all traffic;
 //     the split rules then decide which flows use the tunnel and which go direct.
-//     A narrow list is a deliberate choice and is left exactly as written;
-//   - a catch-all without the other family's one leaks that family around the
-//     split, so the missing catch-all is appended (a named-subnet split, with
-//     neither catch-all, is left exactly as written);
+//     Any explicit list is a deliberate choice and is left exactly as written —
+//     including only one family's catch-all, which lets that other family's
+//     flows bypass the split;
 //   - an empty dns list is filled in with the tunnel's own resolver, but only
 //     when the routes cover it: a narrow split keeps its dns empty and lets the
 //     phone resolve, rather than handing the device an unreachable server. The
@@ -230,37 +229,10 @@ func validateTungoSplit(r *entrypointCreateRequest) error {
 	if strings.TrimSpace(r.Routes) == "" {
 		r.Routes = catchAllV4 + ", " + catchAllV6
 	}
-	r.Routes = withCatchAlls(r.Routes)
 	if strings.TrimSpace(r.DNS) == "" && routesReach(r.Routes, tungoDefaultDNS) {
 		r.DNS = tungoDefaultDNS
 	}
 	return nil
-}
-
-// withCatchAlls appends the catch-all of the family the list is missing when the
-// other one is present. Anything else — a named subnet, both catch-alls — is
-// returned unchanged: those are the operator's own choices, not a leak.
-func withCatchAlls(routes string) string {
-	var hasV4, hasV6 bool
-	for _, s := range strings.Split(routes, ",") {
-		fields := strings.Fields(strings.TrimSpace(s))
-		if len(fields) == 0 {
-			continue
-		}
-		switch fields[0] {
-		case catchAllV4:
-			hasV4 = true
-		case catchAllV6:
-			hasV6 = true
-		}
-	}
-	switch {
-	case hasV4 && !hasV6:
-		return routes + ", " + catchAllV6
-	case hasV6 && !hasV4:
-		return routes + ", " + catchAllV4
-	}
-	return routes
 }
 
 // routesReach reports whether one of the comma-separated route entries covers

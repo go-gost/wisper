@@ -1175,12 +1175,12 @@ func entrypointOptions(t *testing.T, body map[string]any) map[string]any {
 	return opts
 }
 
-// TestEntrypointCreateTungoSafeDevice: the split's device has to capture both
-// address families and hand out a resolver without the operator having to
-// remember it. The spec (§5.1, §6.5) is explicit about both — a device that
-// captures only IPv4 sends every IPv6 flow around the split, and one that hands
-// out no resolver sends every app's DNS the same way — so the API normalises
-// what it stores instead of leaving either to the form.
+// TestEntrypointCreateTungoSafeDevice: an empty route list defaults to both
+// catch-alls and an empty dns to the tunnel's resolver, without the operator
+// having to remember either. The spec (§5.1, §6.5) explains why those defaults
+// are the safe ones — a device that captures only IPv4 sends every IPv6 flow
+// around the split, and one that hands out no resolver sends every app's DNS the
+// same way. An explicit list is the operator's own choice and is left alone.
 func TestEntrypointCreateTungoSafeDevice(t *testing.T) {
 	const peer = "dlDU8quxCanhD3AUC--KX3F1jhYoc-OjICF-Lez8FhA"
 
@@ -1224,7 +1224,7 @@ func TestEntrypointCreateTungoSafeDevice(t *testing.T) {
 		}
 	})
 
-	t.Run("v4 catch-all gains the v6 one", func(t *testing.T) {
+	t.Run("an explicit v4 catch-all is kept as written", func(t *testing.T) {
 		srv := setupTestServer(t)
 		defer srv.Close()
 		useGostLogger(t)
@@ -1241,22 +1241,21 @@ func TestEntrypointCreateTungoSafeDevice(t *testing.T) {
 		requireStartRefused(t, id)
 
 		opts := entrypointOptions(t, body)
-		if got, _ := opts["routes"].(string); got != "0.0.0.0/0, ::/0" {
-			t.Errorf("routes = %q, want the v6 catch-all appended: %q alone lets every IPv6 flow around the split", got, "0.0.0.0/0")
+		if got, _ := opts["routes"].(string); got != "0.0.0.0/0" {
+			t.Errorf("routes = %q, want the operator's explicit v4-only list kept: appending %q would make the field uneditable", got, "::/0")
 		}
 		if got, _ := opts["dns"].(string); got != "192.168.100.100" {
 			t.Errorf("dns = %q, want the tunnel's resolver when the form leaves it empty", got)
 		}
 
-		// The normalised value is the stored one: a restart reads the config file,
-		// not this response, and a device rebuilt from the raw form value would
-		// leak again.
+		// The value the operator wrote is the stored one: a restart reads the
+		// config file, not this response.
 		for _, ep := range config.Get().EntryPoints {
 			if ep.ID != id {
 				continue
 			}
-			if ep.Routes != "0.0.0.0/0, ::/0" {
-				t.Errorf("saved routes = %q, want the normalised list", ep.Routes)
+			if ep.Routes != "0.0.0.0/0" {
+				t.Errorf("saved routes = %q, want the explicit list unchanged", ep.Routes)
 			}
 			if ep.DNS != "192.168.100.100" {
 				t.Errorf("saved dns = %q, want the resolver the create defaulted to", ep.DNS)
@@ -1337,8 +1336,9 @@ func TestEntrypointCreateTungoSafeDevice(t *testing.T) {
 // split's device must not fight each other or the operator. The tunnel's
 // resolver is only worth handing out when the routes reach it — a named-subnet
 // split that never routes 192.168.100.0/24 would otherwise get a resolver it
-// cannot query, worse than the blank "use the phone's" it wrote — and the
-// catch-alls are symmetric: either family alone is the leak the pair closes.
+// cannot query, worse than the blank "use the phone's" it wrote — and an
+// explicit catch-all is the operator's own choice: only an empty list defaults
+// to both families, so a v4-only list stays v4-only.
 func TestEntrypointCreateTungoResolverAndCatchAlls(t *testing.T) {
 	const peer = "dlDU8quxCanhD3AUC--KX3F1jhYoc-OjICF-Lez8FhA"
 
@@ -1408,7 +1408,7 @@ func TestEntrypointCreateTungoResolverAndCatchAlls(t *testing.T) {
 		}
 	})
 
-	t.Run("v6 catch-all gains the v4 one", func(t *testing.T) {
+	t.Run("an explicit v6 catch-all is kept as written", func(t *testing.T) {
 		srv := setupTestServer(t)
 		defer srv.Close()
 		useGostLogger(t)
@@ -1425,13 +1425,13 @@ func TestEntrypointCreateTungoResolverAndCatchAlls(t *testing.T) {
 		requireStartRefused(t, id)
 
 		opts := entrypointOptions(t, body)
-		if got, _ := opts["routes"].(string); got != "::/0, 0.0.0.0/0" {
-			t.Errorf("routes = %q, want the v4 catch-all appended: %q alone lets every IPv4 flow around the split", got, "::/0")
+		if got, _ := opts["routes"].(string); got != "::/0" {
+			t.Errorf("routes = %q, want the operator's explicit v6-only list kept: appending %q would make the field uneditable", got, "0.0.0.0/0")
 		}
-		// The pair now covers the resolver's net, so the normalised list is what
-		// the default is judged against.
-		if got, _ := opts["dns"].(string); got != tungoDefaultDNS {
-			t.Errorf("dns = %q, want the tunnel's resolver once the appended v4 catch-all reaches it", got)
+		// The list does not cover the resolver's net, so the default is not
+		// handed out: a v6-only device cannot route a v4 resolver.
+		if got, _ := opts["dns"].(string); got != "" {
+			t.Errorf("dns = %q, want it left blank: a v6-only route list cannot reach %q", got, tungoDefaultDNS)
 		}
 	})
 
@@ -1505,10 +1505,10 @@ func TestEntrypointUpdateKeepsRulesWithoutRestart(t *testing.T) {
 		tunnel.PeerOption(peer),
 		tunnel.RulesOption("example.com", "192.168.100.0/24"),
 		// The device fields are the ones the API stores for the requests below:
-		// the v6 catch-all the route list gains, and the resolver an empty dns
-		// defaults to. A fixture that kept the raw form values would turn every
-		// rule edit into a rebuild, which is the failure this test is about.
-		tunnel.RoutesOption("0.0.0.0/0, ::/0"),
+		// the explicit v4-only route list, and the resolver an empty dns defaults
+		// to. A fixture that kept the raw form values would turn every rule edit
+		// into a rebuild, which is the failure this test is about.
+		tunnel.RoutesOption("0.0.0.0/0"),
 		tunnel.DNSOption("192.168.100.100"),
 	)
 	// The hop resolves its rule bypass from the registry by name, so the rules
