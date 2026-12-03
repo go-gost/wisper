@@ -213,6 +213,40 @@ test('renders inspector cards newest-first and polls on the two-second tick', as
   await expect.poll(() => mock.requestCalls()).toBe(2);
 });
 
+test('orders rows by last activity while the time column shows that report', async ({ page }) => {
+  // The first row started yesterday and finished a moment ago; the second
+  // started a minute ago and is already done. Ordering by the start would put
+  // the second first, and the long flow would be buried where it began.
+  const now = new Date('2026-11-26T12:00:00Z');
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(now);
+  const requests = [
+    {
+      ...FLOWS[1],
+      time: '2026-11-25T12:00:00Z',
+      updated: '2026-11-26T12:00:00Z',
+      dst: '192.0.2.61:80',
+    },
+    {
+      ...FLOWS[1],
+      time: '2026-11-26T11:59:00Z',
+      updated: '2026-11-26T11:59:00Z',
+      dst: '192.0.2.62:80',
+    },
+  ];
+  await mockEntrypoint(page, { requests });
+  await page.goto(REQUESTS);
+
+  const rows = page.locator('entrypoint-requests-page .request-row');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText('192.0.2.61:80');
+  await expect(rows.nth(1)).toContainText('192.0.2.62:80');
+
+  // The time column follows the report, not the flow's start: the first row
+  // started yesterday but shows a clock time because it reported today.
+  await expect(rows.nth(0).locator('.request-meta time')).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
+});
+
 test('uses a full local timestamp for older records and a clock time for today', async ({ page }) => {
   const now = new Date(2026, 10, 27, 12, 0, 0);
   await page.clock.install({ time: now });

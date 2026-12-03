@@ -348,9 +348,14 @@ export interface EntrypointRequestHop {
   err: string;
 }
 
-/** One recent flow recorded by a tungo entrypoint, newest first. */
+/** One recent flow recorded by a tungo entrypoint, ordered by last activity. */
 export interface EntrypointRequest {
   time: string;
+  /**
+   * When the flow was last reported: the last interim record while it runs,
+   * the final record once it ends. `time` stays the start.
+   */
+  updated?: string;
   host: string;
   dst: string;
   network: string;

@@ -172,6 +172,9 @@ func (s *tungoEntryPoint) init() error {
 				"sniffing":          true,
 				"sniffing.timeout":  time.Second,
 				"sniffing.fallback": true,
+				// Report an open flow every 2s so the request list can show
+				// it while it runs. The page polls on the same cadence.
+				"recorder.period": "2s",
 			},
 		},
 		Listener: &xconfig.ListenerConfig{

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -30,7 +31,12 @@ type RequestPathHop struct {
 // target hop. The UDP handler currently omits Path, so an empty UDP path is
 // classified by asking the entrypoint's live chain which node it selects.
 type Request struct {
-	Time        time.Time        `json:"time"`
+	Time time.Time `json:"time"`
+	// Updated is when this flow was last reported: the last interim record
+	// while it runs, the final record once it ends. Time stays the flow's
+	// start so a row keeps its identity (and an expanded row stays open)
+	// while Updated is what the list orders by.
+	Updated     time.Time        `json:"updated"`
 	Host        string           `json:"host"`
 	Dst         string           `json:"dst"`
 	Network     string           `json:"network"`
@@ -142,6 +148,9 @@ func mergeRequests(existing, incoming Request) Request {
 		out.Proto = incoming.Proto
 	}
 	out.Tunneled = out.Tunneled || incoming.Tunneled
+	if incoming.Updated.After(out.Updated) {
+		out.Updated = incoming.Updated
+	}
 	out.InputBytes = max(out.InputBytes, incoming.InputBytes)
 	out.OutputBytes = max(out.OutputBytes, incoming.OutputBytes)
 	out.DurationMS = max(out.DurationMS, incoming.DurationMS)
@@ -160,6 +169,9 @@ func mergeRequests(existing, incoming Request) Request {
 func (r *requestRing) append(req Request) {
 	if r == nil {
 		return
+	}
+	if req.Updated.IsZero() {
+		req.Updated = req.Time
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -198,14 +210,23 @@ func (r *requestRing) list(limit int) []Request {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
-	n := r.count
-	if limit > 0 && limit < n {
-		n = limit
-	}
-	out := make([]Request, 0, n)
-	for i := 0; i < n; i++ {
+	out := make([]Request, 0, r.count)
+	for i := 0; i < r.count; i++ {
 		index := (r.next - 1 - i + len(r.records)) % len(r.records)
 		out = append(out, r.records[index])
+	}
+	// Newest activity first: a flow that is still moving bytes stays at the
+	// top while it runs, and a long flow reaches the top when it ends instead
+	// of staying where it started. Ties keep the ring's own order, which is
+	// newest appended first.
+	sort.SliceStable(out, func(i, j int) bool {
+		if !out[i].Updated.Equal(out[j].Updated) {
+			return out[i].Updated.After(out[j].Updated)
+		}
+		return out[i].Time.After(out[j].Time)
+	})
+	if limit > 0 && limit < len(out) {
+		out = out[:limit]
 	}
 	return out
 }
@@ -245,6 +266,7 @@ func (r *requestRing) Record(ctx context.Context, data []byte, opts ...recorder.
 	}
 	r.append(Request{
 		Time:        ro.Time,
+		Updated:     time.Now(),
 		Host:        ro.Host,
 		Dst:         dst,
 		Network:     ro.Network,

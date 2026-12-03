@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -118,6 +119,33 @@ func TestRequestRecorderMergesSplitFlowBySID(t *testing.T) {
 				t.Errorf("Record(split SID %q) time = %s, want earlier time %s", request.SID, merged.Time, base)
 			}
 		})
+	}
+}
+
+func TestRequestUpdatedTracksLastReport(t *testing.T) {
+	base := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
+	first := Request{Time: base, Updated: base.Add(time.Minute)}
+	later := Request{Time: base.Add(time.Second), Updated: base.Add(2 * time.Minute)}
+
+	merged := mergeRequests(first, later)
+	if !merged.Time.Equal(base) {
+		t.Errorf("merged start time = %s, want the earlier %s", merged.Time, base)
+	}
+	if !merged.Updated.Equal(base.Add(2 * time.Minute)) {
+		t.Errorf("merged updated = %s, want the later report %s", merged.Updated, base.Add(2*time.Minute))
+	}
+
+	older := Request{Time: base, Updated: base}
+	if got := mergeRequests(merged, older); !got.Updated.Equal(merged.Updated) {
+		t.Errorf("updated moved backwards to %s, want %s", got.Updated, merged.Updated)
+	}
+
+	data, err := json.Marshal(merged)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"updated"`) {
+		t.Errorf("request JSON = %s, want the updated field", data)
 	}
 }
 
@@ -248,8 +276,10 @@ func TestRequestRingMergeCapacityAndEviction(t *testing.T) {
 	record("b", "b", 1, base.Add(time.Second))
 	record("a", "a-updated", 2, base.Add(2*time.Second))
 	got := ring.list(0)
-	if len(got) != 2 || got[0].Host != "b" || got[1].Host != "a" || got[1].InputBytes != 2 || !got[1].Time.Equal(base) {
-		t.Fatalf("append/merge(a) = %+v, want two rows b and a with merged bytes and earlier time", got)
+	// The merge is the latest activity, so a comes first even though it
+	// started before b; its time stays the earlier start.
+	if len(got) != 2 || got[0].Host != "a" || got[0].InputBytes != 2 || !got[0].Time.Equal(base) || got[1].Host != "b" {
+		t.Fatalf("append/merge(a) = %+v, want a (last active) then b, with merged bytes and earlier time", got)
 	}
 
 	record("c", "c", 1, base.Add(3*time.Second))

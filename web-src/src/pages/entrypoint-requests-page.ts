@@ -6,7 +6,7 @@ import type { Entrypoint, EntrypointRequest } from '../api/types';
 import { t } from '../i18n/i18n';
 import { icon } from '../utils/icons';
 import { formatBytes, formatDuration, formatRequestTimestamp } from '../utils/format';
-import { requestDestination, ruleCovers } from '../utils/entrypoint-request';
+import { requestActivity, requestDestination, ruleCovers } from '../utils/entrypoint-request';
 import { updateEntrypointRules } from '../store/entrypoint-store';
 import '../components/app-scaffold';
 
@@ -113,7 +113,7 @@ export class EntrypointRequestsPage extends LitElement {
       ]);
       if (!this._connected || token !== this._loadToken || id !== this._activeId) return;
       this._requests = [...(body.requests ?? [])].sort(
-        (a, b) => Date.parse(b.time) - Date.parse(a.time),
+        (a, b) => Date.parse(requestActivity(b)) - Date.parse(requestActivity(a)),
       );
       this._entrypoint = entrypoint;
       this._error = '';
@@ -304,7 +304,7 @@ export class EntrypointRequestsPage extends LitElement {
         </div>
         <div class="request-meta">
           <span class="meta-summary" title=${summary}>${summary}</span>
-          <time class="meta-time" datetime=${request.time}>${formatRequestTimestamp(request.time)}</time>
+          <time class="meta-time" datetime=${requestActivity(request)}>${formatRequestTimestamp(requestActivity(request))}</time>
         </div>
         ${rowError ? html`<div class="row-error" role="alert">${rowError}</div>` : nothing}
         ${expanded ? this._renderDetails(request, duration) : nothing}

@@ -36,6 +36,11 @@ function splitEndpoint(value: string): EndpointParts {
   return { address: value, port: '', ipv6: value.includes(':') };
 }
 
+/** When the row was last active: the last interim report while a flow runs, the final report once it ends. */
+export function requestActivity(request: Pick<EntrypointRequest, 'time' | 'updated'>): string {
+  return request.updated || request.time;
+}
+
 /** Split a destination into the compact host/address and port the list shows. */
 export function requestDestination(request: Pick<EntrypointRequest, 'host' | 'dst'>): RequestDestination {
   const dst = splitEndpoint(request.dst.trim());
