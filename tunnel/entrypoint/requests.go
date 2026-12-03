@@ -32,10 +32,11 @@ type RequestPathHop struct {
 // classified by asking the entrypoint's live chain which node it selects.
 type Request struct {
 	Time time.Time `json:"time"`
-	// Updated is when this flow was last reported: the last interim record
-	// while it runs, the final record once it ends. Time stays the flow's
-	// start so a row keeps its identity (and an expanded row stays open)
-	// while Updated is what the list orders by.
+	// Updated is when the record was written — the flow's end, or the end of
+	// its last request on a keep-alive connection. Time stays the flow's
+	// start so a row keeps its identity (and an expanded row stays open);
+	// Updated is what the list orders and displays by, the same reading the
+	// inspector gives a record it has just received.
 	Updated     time.Time        `json:"updated"`
 	Host        string           `json:"host"`
 	Dst         string           `json:"dst"`
@@ -215,10 +216,9 @@ func (r *requestRing) list(limit int) []Request {
 		index := (r.next - 1 - i + len(r.records)) % len(r.records)
 		out = append(out, r.records[index])
 	}
-	// Newest activity first: a flow that is still moving bytes stays at the
-	// top while it runs, and a long flow reaches the top when it ends instead
-	// of staying where it started. Ties keep the ring's own order, which is
-	// newest appended first.
+	// Newest record first, by the time the record was written: a long flow
+	// surfaces when it ends instead of staying where it started. Ties keep
+	// the ring's own order, which is newest appended first.
 	sort.SliceStable(out, func(i, j int) bool {
 		if !out[i].Updated.Equal(out[j].Updated) {
 			return out[i].Updated.After(out[j].Updated)

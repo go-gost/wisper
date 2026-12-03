@@ -213,7 +213,7 @@ test('renders inspector cards newest-first and polls on the two-second tick', as
   await expect.poll(() => mock.requestCalls()).toBe(2);
 });
 
-test('orders rows by last activity while the time column shows that report', async ({ page }) => {
+test('orders rows by the record end time and shows that time', async ({ page }) => {
   // The first row started yesterday and finished a moment ago; the second
   // started a minute ago and is already done. Ordering by the start would put
   // the second first, and the long flow would be buried where it began.
@@ -242,8 +242,8 @@ test('orders rows by last activity while the time column shows that report', asy
   await expect(rows.nth(0)).toContainText('192.0.2.61:80');
   await expect(rows.nth(1)).toContainText('192.0.2.62:80');
 
-  // The time column follows the report, not the flow's start: the first row
-  // started yesterday but shows a clock time because it reported today.
+  // The time column follows the record, not the flow's start: the first row
+  // started yesterday but shows a clock time because it ended today.
   await expect(rows.nth(0).locator('.request-meta time')).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
 });
 

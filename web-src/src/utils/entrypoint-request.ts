@@ -36,7 +36,7 @@ function splitEndpoint(value: string): EndpointParts {
   return { address: value, port: '', ipv6: value.includes(':') };
 }
 
-/** When the row was last active: the last interim report while a flow runs, the final report once it ends. */
+/** When the row's record was written: the flow's end. */
 export function requestActivity(request: Pick<EntrypointRequest, 'time' | 'updated'>): string {
   return request.updated || request.time;
 }

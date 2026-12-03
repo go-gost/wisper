@@ -352,8 +352,8 @@ export interface EntrypointRequestHop {
 export interface EntrypointRequest {
   time: string;
   /**
-   * When the flow was last reported: the last interim record while it runs,
-   * the final record once it ends. `time` stays the start.
+   * When the record was written — the flow's end. `time` stays the start,
+   * which is the row's stable identity; the list orders and displays this.
    */
   updated?: string;
   host: string;

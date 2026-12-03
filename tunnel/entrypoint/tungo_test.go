@@ -183,12 +183,6 @@ func TestTungoEntryPointServiceConfig(t *testing.T) {
 	if got := svc.Handler.Metadata["sniffing.fallback"]; got != true {
 		t.Errorf("handler metadata sniffing.fallback = %v, want true", got)
 	}
-	// A period makes the handler report a flow while it is still open, which
-	// is what lets the request list show live bytes; a time.Duration value
-	// would be ignored by mdutil.GetDuration, hence the string.
-	if got := svc.Handler.Metadata["recorder.period"]; got != "2s" {
-		t.Errorf("handler metadata recorder.period = %v, want \"2s\"", got)
-	}
 	if svc.Bypass != "" || len(svc.Bypasses) != 0 {
 		t.Errorf("service carries a bypass (%q/%v): a service-level hit drops the conn instead of dialling direct",
 			svc.Bypass, svc.Bypasses)
