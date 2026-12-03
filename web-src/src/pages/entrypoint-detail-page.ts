@@ -1564,12 +1564,11 @@ export class EntrypointDetailPage extends LitElement {
                     </div>
                     <div class="form-group">
                       <label class="form-label">${t('fieldRoutes')}</label>
-                      <!-- The split's safe value is both catch-alls: a v4-only
-                           list leaves every IPv6 flow on the phone's own
-                           network, which is the leak this device exists to
-                           prevent. The API appends ::/0 to a v4 catch-all and
-                           refuses an empty list, so the example is what the
-                           stored value ends up as. -->
+                      <!-- The split's safe default is both catch-alls: a
+                           v4-only list leaves every IPv6 flow on the phone's
+                           own network, around the split. An empty field gets
+                           that default; an explicit list, even one catch-all
+                           alone, is stored exactly as written. -->
                       <input class="form-input" .value=${this._routes}
                         placeholder="${this.entrypointType === 'tungo' ? '0.0.0.0/0, ::/0' : '0.0.0.0/0'}"
                         @input=${(e: Event) => { this._routes = (e.target as HTMLInputElement).value; }}>
