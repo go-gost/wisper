@@ -342,7 +342,12 @@ running），这样切换时只剩两次 peers 保存。
 
 - **Android 只有一个 VPN 设备**：`tun` 与 `tungo` 互斥，同时在跑会被拒并点名持有设备的那个
   入口点。
-- v1 只做 TCP + DNS-over-UDP；ICMP / mDNS / 广播不做。
+- v1 的栈只做单播 TCP/UDP；ICMP 不做。Android 13+ 上 `VpnService.excludeRoute` 把
+  多播/链路本地（mDNS、SSDP/WSD、IPv4/IPv6 link-local）以及手机当前 Wi-Fi/以太网网段
+  排除出 VPN：同一局域网的打印机发现/打印直连，不再依赖隧道；离家后当前网段不是家里
+  网段，家里的目标仍按分流规则走隧道。这些直连流量不经过分流，也不计入入口点统计和请求
+  列表。Android 12 及以下没有 `excludeRoute`，仍会被栈吞掉（mDNS/广播发现不可用，LAN
+  流量按规则走隧道）。
 - 嗅不到域名的流（QUIC、非 TLS、原生 TCP 协议）按 IP 判 → 直连，与 pi 的表现一致。
 - 桌面端的 `tungo`（`x/listener/tungo` 在 linux/windows/darwin 自建设备）本期只保证类型可复用，
   没专门验证体验。

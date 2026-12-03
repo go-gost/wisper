@@ -2,9 +2,14 @@ package run.gost.wisper
 
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.IpPrefix
+import android.net.NetworkCapabilities
 import android.net.VpnService
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.util.Log
+import java.net.InetAddress
 
 /**
  * The logcat tag every tun-fd hand-off and release carries, on both services.
@@ -77,6 +82,7 @@ class TunVpnService : VpnService() {
         for (dns in device.dns.split(",").map { it.trim() }.filter { it.isNotEmpty() }) {
             builder.addDnsServer(dns)
         }
+        excludeLocalOnly(builder, device)
         // Our own sockets must not enter the tunnel: the p2p link that carries
         // it would loop back through the hub. (An allowlist alternative to
         // VpnService.protect, which would need a hook in every p2p socket.)
@@ -151,6 +157,81 @@ class TunVpnService : VpnService() {
     }
 
     /**
+     * Keeps local-only traffic out of the tunnel. Two kinds of traffic must
+     * never enter the userspace stack:
+     *
+     *  - multicast and link-local (mDNS 224.0.0.251 / ff02::fb, SSDP,
+     *    WS-Discovery, IPv6 link-local). The stack carries unicast TCP/UDP
+     *    only, so these are lost — and that is how printers are discovered
+     *    and often addressed. They are not internet-routable.
+     *  - the phone's own LAN prefix. A printer (or NAS, or router) on the same
+     *    Wi-Fi is reachable directly; routing it through the hub makes a local
+     *    device depend on the tunnel, and the printer goes offline whenever
+     *    the p2p path hiccups. When the phone is away, its current Wi-Fi
+     *    prefix is not the home LAN, so the split rules still tunnel the home
+     *    LAN as before.
+     *
+     * excludeRoute needs Android 13 (API 33). Older devices keep the old
+     * behaviour, where discovery stays broken behind the split.
+     */
+    private fun excludeLocalOnly(builder: Builder, device: VpnStatus.Device) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            Log.w(TAG, "no excludeRoute before Android 13: mDNS/link-local stay in the VPN")
+            return
+        }
+        val excluded = LinkedHashSet<IpPrefix>()
+        for (cidr in LOCAL_ONLY_PREFIXES) {
+            excluded += prefix(cidr)
+        }
+        excluded += localPrefixes(device)
+        for (p in excluded) {
+            try {
+                builder.excludeRoute(p)
+            } catch (e: Exception) {
+                // A narrow route list may not contain the prefix; nothing is
+                // captured then, so there is nothing to exclude.
+                Log.w(TAG, "exclude $p failed", e)
+            }
+        }
+        Log.i(TAG, "VPN excluding local-only routes: ${excluded.joinToString()}")
+    }
+
+    /**
+     * The phone's own LAN prefixes: Wi-Fi and Ethernet only. A cellular IPv6
+     * prefix is not a LAN — excluding it would route internet traffic around
+     * the split — so cellular links are skipped. A prefix that contains the
+     * device's own virtual address is skipped too: excluding it would cut the
+     * tunnel's address off from the VPN.
+     */
+    private fun localPrefixes(device: VpnStatus.Device): List<IpPrefix> {
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return emptyList()
+        val virtual = cidrs(device.net).mapNotNull { (addr, _) ->
+            runCatching { InetAddress.getByName(addr) }.getOrNull()
+        }
+        val out = mutableListOf<IpPrefix>()
+        for (network in cm.allNetworks) {
+            val caps = cm.getNetworkCapabilities(network) ?: continue
+            if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+                !caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+            ) {
+                continue
+            }
+            val lp = cm.getLinkProperties(network) ?: continue
+            for (la in lp.linkAddresses) {
+                val addr = la.address
+                if (addr.isLoopbackAddress || addr.isLinkLocalAddress || addr.isMulticastAddress) continue
+                val prefix = IpPrefix(addr, la.prefixLength)
+                if (virtual.any { prefix.contains(it) }) continue
+                out += prefix
+            }
+        }
+        return out
+    }
+
+    private fun prefix(cidr: String): IpPrefix =
+        IpPrefix(InetAddress.getByName(cidr.substringBefore("/")), cidr.substringAfter("/").toInt())
+
+    /**
      * cidrs parses comma-separated "addr/prefix" entries; an entry the listener
      * would skip (a typo, a missing prefix) is skipped here too, so the device
      * and the listener agree on what the address means.
@@ -170,6 +251,19 @@ class TunVpnService : VpnService() {
 
         /** Matches wisper's entrypoint default when none is set. */
         private const val DEFAULT_MTU = 1300
+
+        /**
+         * Local-only ranges the VPN must not capture. Multicast is how devices
+         * discover each other (mDNS, SSDP, WS-Discovery); link-local is how
+         * printers and peers are often addressed, especially over IPv6. None
+         * of them is internet-routable.
+         */
+        private val LOCAL_ONLY_PREFIXES = listOf(
+            "224.0.0.0/4", // IPv4 multicast
+            "169.254.0.0/16", // IPv4 link-local
+            "ff00::/8", // IPv6 multicast
+            "fe80::/10", // IPv6 link-local
+        )
 
         private const val ACTION_ENSURE = "run.gost.wisper.action.VPN_ENSURE"
         private const val ACTION_RELEASE = "run.gost.wisper.action.VPN_RELEASE"
