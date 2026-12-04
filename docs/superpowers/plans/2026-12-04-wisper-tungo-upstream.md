@@ -563,7 +563,15 @@ review findings and fixes, deferred items/limitations.
 
 ### Task 6
 
-- Status: pending
+- Status: complete (2026-12-04)
+- Repo: `/root/code/go-gost/wisper` — commit `test(tungo): dial a real relay service over tcp, ws and udp` (the task's own commit; sha in the ledger)
+- Files changed: `tunnel/entrypoint/tungo_dial_smoke_test.go` (new)
+- Tests: `go test ./tunnel/entrypoint/ -run TestTungoUpstreamDials -v` — 3/3 PASS (tcp/stream, ws/stream, tcp/datagram). Regression check: forcing `node.Dialer.Type = "tcp"` in `applyUpstream` made the ws case fail (`read: bad version` — the ws listener refuses a plain relay request), then reverted; package green again (`-count=1`, 4.1s).
+- Review findings:
+  - The plan's sketch used `ch.Dial`; `chain.Chainer` has no `Dial` — the smoke test uses the same `xchain.NewRouter(...)` the handler uses.
+  - Two x-side requirements surfaced: the relay handler needs `handler.RouterOption(...)` (a nil router panics), and the chain's transport dialer needs a process default logger (`logger.Default()` is nil in a test binary until set; `logger.SetDefault` panics on a nil restore, so the cleanup restores only a non-nil previous value).
+  - Transports covered: `tcp` and `ws` dial for real; `tls`/`wss` are pinned by the assembly matrix (Task 2) — a TLS smoke test would exercise gost's TLS listener + certificate plumbing, not this change's assembly. This is the spec's §6.7 wording, updated alongside the plan.
+- Deferred: none
 
 ### Task 7
 
