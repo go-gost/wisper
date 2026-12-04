@@ -154,7 +154,11 @@ type Options struct {
 	// through the tunnel, while everything else is dialled directly. It is a
 	// whitelist, so an empty list sends all traffic direct. Edits are applied
 	// in place by SetRules — the entrypoint is not rebuilt.
-	Rules         []string
+	Rules []string
+	// Upstream is a tungo entrypoint's direct exit: the relay server dialled
+	// when Peer is empty. Nil on a p2p entrypoint, which is fixed to relay over
+	// the tunnel's own tcp stream.
+	Upstream      *UpstreamOptions
 	CreatedAt     time.Time
 	Stats         config.ServiceStats
 	StatsBaseline config.ServiceStats
@@ -420,6 +424,21 @@ func LanRoutesOption(specs ...string) Option {
 func RulesOption(rules ...string) Option {
 	return func(opts *Options) {
 		opts.Rules = rules
+	}
+}
+
+// UpstreamOption sets a tungo entrypoint's direct upstream. The struct is
+// copied: the caller's value is a request-scoped one and must not be able to
+// rewrite a live entrypoint's configuration through the pointer it passed in.
+// Nil clears the field.
+func UpstreamOption(upstream *UpstreamOptions) Option {
+	return func(opts *Options) {
+		if upstream == nil {
+			opts.Upstream = nil
+			return
+		}
+		u := *upstream
+		opts.Upstream = &u
 	}
 }
 
