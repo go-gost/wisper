@@ -210,6 +210,38 @@ type tunnelOptionsResp struct {
 	// whole, so a client can round-trip the policy it read back.
 	LanAllow  string   `json:"lan_allow,omitempty"`
 	LanRoutes []string `json:"lan_routes,omitempty"`
+	// Upstream is a tungo entrypoint's direct exit: the relay server dialled
+	// when there is no peer. The password is never echoed; HasPassword is the
+	// only signal that one is stored.
+	Upstream *upstreamJSON `json:"upstream,omitempty"`
+}
+
+// upstreamJSON is the API shape of a stored upstream. It has no password field
+// on purpose: the secret is write-only, the same rule the tunnel credentials
+// follow (CWE-522).
+type upstreamJSON struct {
+	Addr        string `json:"addr,omitempty"`
+	Transport   string `json:"transport,omitempty"`
+	ServerName  string `json:"server_name,omitempty"`
+	Insecure    bool   `json:"insecure,omitempty"`
+	Path        string `json:"path,omitempty"`
+	Username    string `json:"username,omitempty"`
+	HasPassword bool   `json:"has_password,omitempty"`
+}
+
+func newUpstreamJSON(up *tunnel.UpstreamOptions) *upstreamJSON {
+	if up == nil {
+		return nil
+	}
+	return &upstreamJSON{
+		Addr:        up.Addr,
+		Transport:   up.Transport,
+		ServerName:  up.ServerName,
+		Insecure:    up.Insecure,
+		Path:        up.Path,
+		Username:    up.Username,
+		HasPassword: up.Password != "",
+	}
 }
 
 // lanRouteJSON is one LAN route a tun hub installed: the CIDR, the spoke that
@@ -476,7 +508,8 @@ func toTunnelResponse(t tunnel.Tunnel) tunnelResponse {
 			// "not mentioned" and carries the hub's rows forward. Those have to
 			// be two different requests, so the echo is not a pointer.
 			LanAllow:  opts.LanAllow,
-			LanRoutes: opts.LanRoutes},
+			LanRoutes: opts.LanRoutes,
+			Upstream:  newUpstreamJSON(opts.Upstream)},
 		Stats: statsResponse{
 			CurrentConns:    s.CurrentConns,
 			TotalConns:      safeSub(s.TotalConns, bl.TotalConns),

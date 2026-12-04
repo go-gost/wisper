@@ -550,7 +550,16 @@ review findings and fixes, deferred items/limitations.
 
 ### Task 5
 
-- Status: pending
+- Status: complete (2026-12-04)
+- Repo: `/root/code/go-gost/wisper` — commit `feat(api): accept and validate a tungo upstream` (the task's own commit; sha in the ledger)
+- Files changed: `api/entrypoint_handler.go` (`upstreamRequest`, `upstreamOptions`, `resolveUpdateRequest`, `resolveUpstreamRequest`, `validateTungoEntryPoint`, `validateTungoSplit(hasPeer)`), `api/tunnel_handler.go` (`upstreamJSON`, `tunnelOptionsResp.Upstream`, `newUpstreamJSON`), `api/entrypoint_upstream_test.go` (new)
+- Tests: `go test ./api/ -run 'TestValidateEntryPointRequestUpstream|TestValidateTungoSplitDNSOnlyOverP2P|TestResolveUpdateRequestCarryForward|TestToOptionsMapsUpstream|TestEntrypointResponseUpstream'` RED (missing types) → GREEN; `go test ./api/ -count=1` → ok (131s)
+- Review findings:
+  - Ruling: the block is materialized in `resolveUpdateRequest` instead of a `toOptions(old)` parameter (plan §Task 5) — validation must judge the object that would be built, so it runs after the resolution and sees a complete request. Kept `toOptions()` arity unchanged.
+  - Ruling: validation now runs *after* `resolveUpdateRequest` in `handleUpdateEntrypoint` (it ran before); otherwise a peerless PUT that omits `upstream` would be rejected before the stored block is filled in.
+  - Gate scope: the first cut carried `direct`/`blocked_peers` only when `req.Peer != ""`, which broke the existing `TestEntrypointFullPutPreservesDirect` (a tcp entrypoint with a synthetic `direct: true`). Narrowed the ruling to "not inherited when the request switches this entrypoint to a peerless tungo" — every other type keeps today's carry-forward.
+  - `TestTungoSplit`'s p2p cases needed a well-formed peer key (`base64 rawurl of 32 bytes`); the placeholder string they started with fails `ValidPeerKey`.
+- Deferred: none
 
 ### Task 6
 

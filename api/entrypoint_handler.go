@@ -58,6 +58,97 @@ type entrypointCreateRequest struct {
 	// as BlockedPeers: absent on an update keeps the saved list, [] clears it (and
 	// an empty list is a working split — everything direct).
 	Rules *[]string `json:"rules,omitempty"`
+	// Upstream is a tungo entrypoint's direct exit: the relay server dialled
+	// when peer is empty. Absent on an update keeps the saved block; present
+	// replaces it whole. The password is a pointer so absent can mean "keep the
+	// stored secret" — the response never echoes it, so an edit form cannot
+	// resend it.
+	Upstream *upstreamRequest `json:"upstream,omitempty"`
+}
+
+// upstreamRequest is the API shape of a tungo entrypoint's direct upstream.
+type upstreamRequest struct {
+	Addr       string  `json:"addr,omitempty"`
+	Transport  string  `json:"transport,omitempty"`
+	ServerName string  `json:"server_name,omitempty"`
+	Insecure   bool    `json:"insecure,omitempty"`
+	Path       string  `json:"path,omitempty"`
+	Username   string  `json:"username,omitempty"`
+	Password   *string `json:"password,omitempty"`
+}
+
+// upstreamOptions converts the request block into the runtime one. Nil means
+// the request carried no block: whether that is "keep the old one" or "there is
+// none" was decided by resolveUpdateRequest before this point.
+func (r *upstreamRequest) upstreamOptions() *tunnel.UpstreamOptions {
+	if r == nil {
+		return nil
+	}
+	up := &tunnel.UpstreamOptions{
+		Addr:       r.Addr,
+		Transport:  r.Transport,
+		ServerName: r.ServerName,
+		Insecure:   r.Insecure,
+		Path:       r.Path,
+		Username:   r.Username,
+	}
+	if r.Password != nil {
+		up.Password = *r.Password
+	}
+	up.Normalize()
+	return up
+}
+
+// resolveUpdateRequest applies what a full update request may leave out. The
+// rules list is a live object the running split owns; the p2p-only fields
+// describe the old mode, so a request that switches this tungo to a direct
+// upstream does not inherit them (and must not be refused by them) while every
+// other type keeps today's carry-forward; and the upstream block is made
+// concrete here so validation and the constructor see the same values.
+func resolveUpdateRequest(oldOpts tunnel.Options, req *entrypointCreateRequest) {
+	if req.Rules == nil {
+		rules := append([]string(nil), oldOpts.Rules...)
+		req.Rules = &rules
+	}
+	directTungo := req.Type == entrypoint.TungoEntryPoint && strings.TrimSpace(req.Peer) == ""
+	if !directTungo {
+		if req.BlockedPeers == nil {
+			blocked := append([]string(nil), oldOpts.BlockedPeers...)
+			req.BlockedPeers = &blocked
+		}
+		if req.Direct == nil {
+			direct := oldOpts.Direct
+			req.Direct = &direct
+		}
+	}
+	req.Upstream = resolveUpstreamRequest(req.Upstream, oldOpts.Upstream)
+}
+
+// resolveUpstreamRequest fills in what a block may leave out: an absent block
+// keeps the old upstream whole, and an absent password keeps the old secret
+// while the username still matches — the response never echoes the password, so
+// a GET→edit→PUT cycle cannot resend it. A different username starts from
+// nothing rather than inheriting another account's secret.
+func resolveUpstreamRequest(req *upstreamRequest, old *tunnel.UpstreamOptions) *upstreamRequest {
+	if req == nil {
+		if old == nil {
+			return nil
+		}
+		return &upstreamRequest{
+			Addr:       old.Addr,
+			Transport:  old.Transport,
+			ServerName: old.ServerName,
+			Insecure:   old.Insecure,
+			Path:       old.Path,
+			Username:   old.Username,
+			Password:   &old.Password,
+		}
+	}
+	if req.Password == nil && old != nil && old.Username == req.Username {
+		password := old.Password
+		req.Password = &password
+	}
+	return req
 }
 
 func (r *entrypointCreateRequest) toOptions() []tunnel.Option {
@@ -79,6 +170,7 @@ func (r *entrypointCreateRequest) toOptions() []tunnel.Option {
 		tunnel.BlockedPeersOption(derefStrings(r.BlockedPeers)...),
 		tunnel.DirectOption(derefBool(r.Direct)),
 		tunnel.RulesOption(derefStrings(r.Rules)...),
+		tunnel.UpstreamOption(r.Upstream.upstreamOptions()),
 	}
 }
 
@@ -179,19 +271,43 @@ func validateDeviceFields(r *entrypointCreateRequest) error {
 }
 
 // validateTungoEntryPoint checks what a split spoke cannot do without: the
-// device fields, a device that captures its traffic, and the hub's public key (a
-// bad key would leave the chain node dialing nothing, with no error on the way
-// out). The rule list may be empty: that is a working split that sends
-// everything direct.
+// device fields, an exit (either the hub's public key or a direct relay server,
+// exactly one of them), and a split list that may be empty — that is a working
+// split which sends everything direct.
 func validateTungoEntryPoint(r *entrypointCreateRequest) error {
 	if err := validateDeviceFields(r); err != nil {
 		return err
 	}
-	if err := validateTungoSplit(r); err != nil {
+	hasPeer := strings.TrimSpace(r.Peer) != ""
+	if hasPeer && r.Upstream != nil && strings.TrimSpace(r.Upstream.Addr) != "" {
+		return fmt.Errorf("peer and upstream.addr are mutually exclusive")
+	}
+	if err := validateTungoSplit(r, hasPeer); err != nil {
 		return err
 	}
-	if !tunnel.ValidPeerKey(r.Peer) {
+	var up tunnel.UpstreamOptions
+	if u := r.Upstream.upstreamOptions(); u != nil {
+		up = *u
+	}
+	if err := up.Validate(hasPeer); err != nil {
+		return err
+	}
+	if hasPeer && !tunnel.ValidPeerKey(r.Peer) {
 		return fmt.Errorf("peer must be the hub's base64 public key")
+	}
+	if !hasPeer {
+		// These describe the p2p mode: the mesh data path and the local block
+		// list are about peers, and share_lan is a tun hub's business. Silently
+		// dropping them would leave a saved field nothing reads again.
+		if r.Direct != nil {
+			return fmt.Errorf("direct applies to p2p entrypoints")
+		}
+		if r.BlockedPeers != nil {
+			return fmt.Errorf("blocked_peers applies to p2p entrypoints")
+		}
+		if strings.TrimSpace(r.ShareLAN) != "" {
+			return fmt.Errorf("share_lan applies to tun entrypoints")
+		}
 	}
 	return nil
 }
@@ -225,11 +341,14 @@ const tungoDefaultDNS = "192.168.100.100"
 //     phone resolve, rather than handing the device an unreachable server. The
 //     route list is never widened to make the default fit — that would send
 //     traffic into the tunnel the operator deliberately kept out.
-func validateTungoSplit(r *entrypointCreateRequest) error {
+func validateTungoSplit(r *entrypointCreateRequest, hasPeer bool) error {
 	if strings.TrimSpace(r.Routes) == "" {
 		r.Routes = catchAllV4 + ", " + catchAllV6
 	}
-	if strings.TrimSpace(r.DNS) == "" && routesReach(r.Routes, tungoDefaultDNS) {
+	// The hub's resolver only exists on the p2p path: a direct upstream has no
+	// such server, and handing the device an address it cannot reach is worse
+	// than leaving dns empty (which means "use the phone's own resolver").
+	if hasPeer && strings.TrimSpace(r.DNS) == "" && routesReach(r.Routes, tungoDefaultDNS) {
 		r.DNS = tungoDefaultDNS
 	}
 	return nil
@@ -447,6 +566,17 @@ func handleUpdateEntrypoint(w http.ResponseWriter, r *http.Request) {
 	if epType == "" {
 		epType = old.Type()
 	}
+	req.Type = epType
+
+	// Capture what an omitted field means before validation and before Close
+	// discards the old run. Rules is the field this request may leave alone (an
+	// update form that never mentions it must not turn a split into "everything
+	// direct"), the p2p-only fields are not inherited by a switch to a direct
+	// upstream, and an omitted upstream block — or secret — keeps what is
+	// stored. Validation runs after this so it judges the object that would be
+	// built, not the request's holes.
+	oldOpts := old.Options()
+	resolveUpdateRequest(oldOpts, &req)
 
 	if err := validateEntryPointRequest(epType, &req); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -458,24 +588,6 @@ func handleUpdateEntrypoint(w http.ResponseWriter, r *http.Request) {
 	if err := entrypoint.CheckTunDeviceFree(id); err != nil {
 		writeError(w, http.StatusConflict, err.Error())
 		return
-	}
-
-	// Capture what an omitted field means before Close discards the old run.
-	// BlockedPeers and Rules are the fields this request may leave alone: an
-	// update form that never mentions one must not silently clear the operator's
-	// local block, or turn a split into "everything direct".
-	oldOpts := old.Options()
-	if req.BlockedPeers == nil {
-		blocked := append([]string(nil), oldOpts.BlockedPeers...)
-		req.BlockedPeers = &blocked
-	}
-	if req.Direct == nil {
-		direct := oldOpts.Direct
-		req.Direct = &direct
-	}
-	if req.Rules == nil {
-		rules := append([]string(nil), oldOpts.Rules...)
-		req.Rules = &rules
 	}
 
 	// The path owns the identity. The body ID is optional, and an update that
