@@ -368,9 +368,16 @@ func applyUpstream(node *xconfig.NodeConfig, peerKey, provider string, upstream 
 	}
 	switch up.Transport {
 	case tunnel.UpstreamTransportWS, tunnel.UpstreamTransportWSS:
-		node.Metadata["ws.path"] = up.Path
+		// The ws dialer reads its path and Host header from its own metadata
+		// (the node parser hands dialCfg.Metadata to the dialer), not from the
+		// node's: a value put on the node would be silently ignored and the
+		// handshake would use /ws against the wrong name.
+		if node.Dialer.Metadata == nil {
+			node.Dialer.Metadata = make(map[string]any, 2)
+		}
+		node.Dialer.Metadata["ws.path"] = up.Path
 		if up.ServerName != "" {
-			node.Metadata["ws.host"] = up.ServerName
+			node.Dialer.Metadata["ws.host"] = up.ServerName
 		}
 	}
 }

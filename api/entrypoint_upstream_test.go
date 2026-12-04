@@ -175,20 +175,24 @@ func TestResolveUpdateRequestCarryForward(t *testing.T) {
 		Username:  "bob",
 		Password:  "secret",
 	}
-	oldOpts := tunnel.Options{
+	// The two modes are separate objects in practice: a p2p entrypoint has no
+	// upstream and a direct one has no peer.
+	p2pOld := tunnel.Options{
+		ID:           "ep1",
+		Peer:         validPeerKey,
+		Rules:        []string{"example.com"},
+		Direct:       true,
+		BlockedPeers: []string{"bG9ja2Vk"},
+	}
+	directOld := tunnel.Options{
 		ID:       "ep1",
-		Peer:     validPeerKey,
 		Rules:    []string{"example.com"},
-		Direct:   true,
 		Upstream: oldUpstream,
-		BlockedPeers: []string{
-			"bG9ja2Vk",
-		},
 	}
 
 	t.Run("omitted upstream keeps the old one and its secret", func(t *testing.T) {
-		req := &entrypointCreateRequest{Type: entrypoint.TungoEntryPoint, Peer: validPeerKey}
-		resolveUpdateRequest(oldOpts, req)
+		req := &entrypointCreateRequest{Type: entrypoint.TungoEntryPoint}
+		resolveUpdateRequest(directOld, req)
 		if req.Upstream == nil {
 			t.Fatal("Upstream = nil, want the old block kept")
 		}
@@ -200,6 +204,15 @@ func TestResolveUpdateRequestCarryForward(t *testing.T) {
 		}
 		if req.Rules == nil || len(*req.Rules) != 1 {
 			t.Errorf("Rules = %v, want the old list kept", req.Rules)
+		}
+
+	})
+
+	t.Run("p2p-only fields are carried while the entrypoint stays on p2p", func(t *testing.T) {
+		req := &entrypointCreateRequest{Type: entrypoint.TungoEntryPoint, Peer: validPeerKey}
+		resolveUpdateRequest(p2pOld, req)
+		if req.Upstream != nil {
+			t.Errorf("Upstream = %+v, want none on the p2p path", *req.Upstream)
 		}
 		if req.Direct == nil || !*req.Direct {
 			t.Error("Direct was not carried over while the entrypoint stays on p2p")
@@ -214,7 +227,7 @@ func TestResolveUpdateRequestCarryForward(t *testing.T) {
 			Type:     entrypoint.TungoEntryPoint,
 			Upstream: &upstreamRequest{Addr: oldUpstream.Addr, Transport: "tcp", Username: "bob"},
 		}
-		resolveUpdateRequest(oldOpts, req)
+		resolveUpdateRequest(directOld, req)
 		if req.Upstream.Password == nil || *req.Upstream.Password != "secret" {
 			t.Fatalf("password = %v, want the old secret kept", req.Upstream.Password)
 		}
@@ -225,7 +238,7 @@ func TestResolveUpdateRequestCarryForward(t *testing.T) {
 			Type:     entrypoint.TungoEntryPoint,
 			Upstream: &upstreamRequest{Addr: oldUpstream.Addr, Password: strPtr("")},
 		}
-		resolveUpdateRequest(oldOpts, req)
+		resolveUpdateRequest(directOld, req)
 		if req.Upstream.Password == nil || *req.Upstream.Password != "" {
 			t.Fatalf("password = %v, want it cleared", req.Upstream.Password)
 		}
@@ -236,7 +249,7 @@ func TestResolveUpdateRequestCarryForward(t *testing.T) {
 			Type:     entrypoint.TungoEntryPoint,
 			Upstream: &upstreamRequest{Addr: oldUpstream.Addr, Username: "alice"},
 		}
-		resolveUpdateRequest(oldOpts, req)
+		resolveUpdateRequest(directOld, req)
 		if req.Upstream.Password != nil {
 			t.Fatalf("password = %q, want none for a different user", *req.Upstream.Password)
 		}
@@ -244,7 +257,7 @@ func TestResolveUpdateRequestCarryForward(t *testing.T) {
 
 	t.Run("switching to a direct upstream drops the p2p-only fields", func(t *testing.T) {
 		req := validDirectTungo()
-		resolveUpdateRequest(oldOpts, req)
+		resolveUpdateRequest(p2pOld, req)
 		if req.Direct != nil {
 			t.Error("Direct was carried into a direct entrypoint")
 		}
@@ -253,6 +266,39 @@ func TestResolveUpdateRequestCarryForward(t *testing.T) {
 		}
 		if req.Rules == nil {
 			t.Error("Rules was not carried over: it belongs to the split, not to the mode")
+		}
+	})
+
+	t.Run("switching a direct entrypoint back to p2p drops the stored upstream", func(t *testing.T) {
+		// A stored upstream must not block the way back: the peer path has no
+		// upstream at all, and the form hides the field once a peer is typed.
+		req := &entrypointCreateRequest{
+			Type: entrypoint.TungoEntryPoint,
+			Name: "phone",
+			Net:  "10.10.100.250/32",
+			Peer: validPeerKey,
+		}
+		resolveUpdateRequest(directOld, req)
+		if req.Upstream != nil {
+			t.Fatalf("Upstream = %+v, want the stored block dropped for a peer", *req.Upstream)
+		}
+		if err := validateEntryPointRequest(req.Type, req); err != nil {
+			t.Fatalf("validate after switching back to p2p: %v", err)
+		}
+	})
+
+	t.Run("an explicitly supplied upstream still conflicts with a peer", func(t *testing.T) {
+		req := &entrypointCreateRequest{
+			Type:     entrypoint.TungoEntryPoint,
+			Name:     "phone",
+			Net:      "10.10.100.250/32",
+			Peer:     validPeerKey,
+			Upstream: &upstreamRequest{Addr: "relay.example.com:9000"},
+		}
+		resolveUpdateRequest(tunnel.Options{}, req)
+		err := validateEntryPointRequest(req.Type, req)
+		if err == nil || !strings.Contains(err.Error(), "mutually exclusive") {
+			t.Fatalf("validate = %v, want the mutual-exclusion error", err)
 		}
 	})
 }

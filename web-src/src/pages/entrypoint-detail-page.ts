@@ -220,6 +220,23 @@ export class EntrypointDetailPage extends LitElement {
     this._direct = false;
   }
 
+  /** Setting a peer switches this split's exit to the tunnel. The direct
+   *  upstream belongs to the other mode: keeping it would block the save (the
+   *  two are mutually exclusive) and, saved, would be dropped by the API for
+   *  the same reason. */
+  private _setPeer(value: string) {
+    this._peer = value;
+    if (!value.trim()) return;
+    this._upstreamAddr = '';
+    this._upstreamTransport = 'tcp';
+    this._upstreamServerName = '';
+    this._upstreamInsecure = false;
+    this._upstreamPath = '';
+    this._upstreamUsername = '';
+    this._upstreamPassword = '';
+    this._upstreamHasPassword = false;
+  }
+
   private _populateForm(ep: Entrypoint) {
     this._name = ep.name;
     this._endpoint = ep.entrypoint;
@@ -1621,9 +1638,12 @@ export class EntrypointDetailPage extends LitElement {
                         ${t('entrypointPeerKey')}${this.entrypointType === 'tungo' ? '' : html`<span class="required-mark" title="${t('requiredField')}">*</span>`}
                       </label>
                       <input class="form-input" .value=${this._peer} placeholder="${t('peersKeyPlaceholder')}"
-                        @input=${(e: Event) => { this._peer = (e.target as HTMLInputElement).value; }}>
+                        @input=${(e: Event) => { this._setPeer((e.target as HTMLInputElement).value); }}>
                       ${this.entrypointType === 'tungo' && !this._peer.trim()
                         ? html`<div class="p2p-hint">${t('upstreamOrPeerHint')}</div>`
+                        : ''}
+                      ${this.entrypointType === 'tungo' && this._peer.trim()
+                        ? html`<div class="p2p-hint">${t('upstreamP2PNote')}</div>`
                         : ''}
                     </div>
                     <!-- The split's other exit: a relay server dialled directly.

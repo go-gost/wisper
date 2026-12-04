@@ -472,7 +472,6 @@ type SmuxSettings struct {
 	Timeout  string `yaml:"timeout,omitempty" json:"timeout,omitempty"`
 }
 
-// Tunnel holds the persistent state of a single tunnel or entrypoint.
 // Upstream is a tungo entrypoint's direct exit: the gost relay server its flows
 // are dialled through when no p2p peer is configured. An entrypoint with a peer
 // has no upstream — that path is fixed to relay over the tunnel's own tcp
@@ -487,6 +486,7 @@ type Upstream struct {
 	Password   string `yaml:"password,omitempty" json:"password,omitempty"`
 }
 
+// Tunnel holds the persistent state of a single tunnel or entrypoint.
 type Tunnel struct {
 	ID          string
 	Name        string

@@ -265,6 +265,7 @@ const en: Record<string, string> = {
   upstreamOrPeerHint:
     'Fill in the peer key to ride a p2p tunnel, or a relay server below to dial one directly.',
   upstreamOrPeerRequired: 'Peer key or relay server is required',
+  upstreamP2PNote: 'Exit: relay over tcp through the peer tunnel',
   upstreamP2PFixed:
     'With a peer key the exit is fixed to relay over tcp: clear the relay server and transport.',
   fieldUpstreamTransport: 'Transport',

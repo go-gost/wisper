@@ -58,6 +58,11 @@ func TestApplyUpstreamP2PKeepsTodayShape(t *testing.T) {
 		if got, ok := node.Metadata[key]; ok {
 			t.Errorf("metadata %s = %v over p2p, want absent", key, got)
 		}
+		if node.Dialer != nil {
+			if got, ok := node.Dialer.Metadata[key]; ok {
+				t.Errorf("dialer metadata %s = %v over p2p, want absent", key, got)
+			}
+		}
 	}
 }
 
@@ -136,11 +141,17 @@ func TestApplyUpstreamDirectMatrix(t *testing.T) {
 			if got := node.Dialer.TLS; !sameTLS(got, tc.wantTLS) {
 				t.Errorf("dialer TLS = %+v, want %+v", got, tc.wantTLS)
 			}
-			if got, _ := node.Metadata["ws.path"].(string); got != tc.wantWSPath {
-				t.Errorf("metadata ws.path = %q, want %q", got, tc.wantWSPath)
+			// The ws dialer reads its own metadata, not the node's.
+			if got, _ := node.Dialer.Metadata["ws.path"].(string); got != tc.wantWSPath {
+				t.Errorf("dialer metadata ws.path = %q, want %q", got, tc.wantWSPath)
 			}
-			if got, _ := node.Metadata["ws.host"].(string); got != tc.wantWSHost {
-				t.Errorf("metadata ws.host = %q, want %q", got, tc.wantWSHost)
+			if got, _ := node.Dialer.Metadata["ws.host"].(string); got != tc.wantWSHost {
+				t.Errorf("dialer metadata ws.host = %q, want %q", got, tc.wantWSHost)
+			}
+			for _, key := range []string{"ws.path", "ws.host"} {
+				if got, ok := node.Metadata[key]; ok {
+					t.Errorf("node metadata %s = %v: the ws dialer never reads it", key, got)
+				}
 			}
 			if _, ok := node.Metadata["p2p"]; ok {
 				t.Errorf("metadata p2p present on a direct upstream: %v", node.Metadata["p2p"])

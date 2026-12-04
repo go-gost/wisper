@@ -255,6 +255,7 @@ const zh: Record<string, string> = {
   upstreamHint: '不填对端公钥时，本机直接拨这个 relay 服务器；填了公钥则出口是对端隧道，这里不生效。',
   upstreamOrPeerHint: '填对端公钥走 p2p 隧道，或填下面的 relay 服务器直连。',
   upstreamOrPeerRequired: '需要填写对端公钥或 relay 服务器',
+  upstreamP2PNote: '出口：经对端隧道的 relay over tcp',
   upstreamP2PFixed: '填写对端公钥时出口固定为 relay over tcp：请清空 relay 服务器与传输方式。',
   fieldUpstreamTransport: '传输',
   upstreamAdvanced: '认证与 TLS',

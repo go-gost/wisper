@@ -26,12 +26,12 @@ import (
 // startRelayService runs a real gost relay service — the far end of a direct
 // upstream. build picks the listener (and with it the transport the client must
 // speak); the handler is the relay protocol in both cases.
-func startRelayService(t *testing.T, build func(...listener.Option) listener.Listener) string {
+func startRelayService(t *testing.T, build func(...listener.Option) listener.Listener, md map[string]any) string {
 	t.Helper()
 
 	log := p2pLog()
 	ln := build(listener.AddrOption("127.0.0.1:0"), listener.LoggerOption(log))
-	if err := ln.Init(mdx.NewMetadata(nil)); err != nil {
+	if err := ln.Init(mdx.NewMetadata(md)); err != nil {
 		t.Fatalf("relay listener init: %v", err)
 	}
 	// The handler dials the target through its router; with no chain that
@@ -114,11 +114,13 @@ func TestTungoUpstreamDials(t *testing.T) {
 	udpEcho := startUDPEcho(t)
 
 	cases := []struct {
-		name      string
-		transport string
-		build     func(...listener.Option) listener.Listener
-		network   string
-		target    string
+		name       string
+		transport  string
+		build      func(...listener.Option) listener.Listener
+		listenerMD map[string]any
+		path       string
+		network    string
+		target     string
 	}{
 		{
 			name:      "tcp transport carries a stream",
@@ -135,6 +137,17 @@ func TestTungoUpstreamDials(t *testing.T) {
 			target:    tcpEcho,
 		},
 		{
+			// A configured path has to reach the ws dialer, not just the node
+			// metadata: the dialer reads its own config.
+			name:       "ws transport honours a custom path",
+			transport:  tp.UpstreamTransportWS,
+			build:      wslistener.NewListener,
+			listenerMD: map[string]any{"path": "/custom"},
+			path:       "/custom",
+			network:    "tcp",
+			target:     tcpEcho,
+		},
+		{
 			name:      "tcp transport carries a datagram",
 			transport: tp.UpstreamTransportTCP,
 			build:     xlistener.NewListener,
@@ -145,12 +158,13 @@ func TestTungoUpstreamDials(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			relayAddr := startRelayService(t, tc.build)
+			relayAddr := startRelayService(t, tc.build, tc.listenerMD)
 
 			chCfg := tp.ChainConfig("smoke-id", "smoke", "off")
 			applyUpstream(chCfg.Hops[0].Nodes[0], "", "smoke", &tp.UpstreamOptions{
 				Addr:      relayAddr,
 				Transport: tc.transport,
+				Path:      tc.path,
 			})
 
 			ch, err := chain_parser.ParseChain(chCfg, p2pLog())

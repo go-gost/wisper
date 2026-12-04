@@ -121,7 +121,15 @@ func resolveUpdateRequest(oldOpts tunnel.Options, req *entrypointCreateRequest) 
 			req.Direct = &direct
 		}
 	}
+	explicitUpstream := req.Upstream != nil
 	req.Upstream = resolveUpstreamRequest(req.Upstream, oldOpts.Upstream)
+	// A p2p run has no upstream at all. A block the old direct mode carried is
+	// dropped here — otherwise a stored address would make the way back to p2p
+	// impossible — while a block this request supplied explicitly is left in
+	// place for validation to reject as a contradiction.
+	if strings.TrimSpace(req.Peer) != "" && !explicitUpstream {
+		req.Upstream = nil
+	}
 }
 
 // resolveUpstreamRequest fills in what a block may leave out: an absent block

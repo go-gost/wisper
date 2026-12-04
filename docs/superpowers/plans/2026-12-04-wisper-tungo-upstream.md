@@ -583,3 +583,47 @@ review findings and fixes, deferred items/limitations.
   - Used the existing `switch-row`/`switch` control for "skip verification" and a plain `select.form-input` for the transport: the page has no segmented/checkbox styles, and adding CSS for two controls was not worth it.
   - The spec document was still untracked (Task 1's commit listed only code files); it ships in this task's commit. Ledgered rather than rewriting history.
 - Deferred: no browser verification of the new form (no Playwright run in this plan); the API contract and the typebuild are what the tests cover.
+
+---
+
+## Final review (2026-12-04)
+
+One fresh-context reviewer read the whole range `227cd69..24e7950` (skipping the
+rebuilt `web/assets`). Verdict: **with fixes** — two Important findings, both
+real; no Critical.
+
+### Fixed
+
+1. **A direct tungo could not be switched back to p2p.** `resolveUpstreamRequest`
+   materialised the stored upstream whenever a PUT omitted the block, so a PUT
+   that set `peer` was rejected as "peer and upstream.addr are mutually
+   exclusive"; the UI hid the card but kept the address in state and refused the
+   save locally. Fix: `resolveUpdateRequest` drops a block it *carried* when the
+   request sets a peer (an explicitly supplied block is still a validation
+   error), and `_setPeer` clears the upstream state when a peer is typed.
+   Tests: `TestResolveUpdateRequestCarryForward/{switching_a_direct_entrypoint_back_to_p2p_drops_the_stored_upstream,an_explicitly_supplied_upstream_still_conflicts_with_a_peer}` RED→GREEN.
+2. **`ws.path` / `ws.host` never reached the ws dialer.** They were written to
+   the node's metadata, but `x` parses dialers from `dialCfg.Metadata`, so a
+   custom path or virtual host was silently ignored (default `/ws` hid it).
+   Fix: `applyUpstream` writes them onto `node.Dialer.Metadata`. Test: the smoke
+   test gained a `ws` case with a listener on `/custom` — RED (`websocket: bad
+   handshake`) → GREEN; the matrix test now asserts the dialer's metadata and
+   that the node's carries no `ws.*`.
+3. **Doc comment misattachment** (raised as Minor, fixed as a defect in what this
+   branch added): the `Tunnel holds …` comment had been left above the new
+   `Upstream` type; `Upstream` and `Tunnel` each carry their own comment again.
+
+### Deferred (Minor)
+
+- No read-only "exit is relay + tcp over p2p" note in the *view* page (the form
+  gained one while fixing #1).
+- The new behaviours are pinned by `validateEntryPointRequest`/`resolveUpdateRequest`
+  unit tests, not by `httptest` PUT sequences. A handler-level direct→p2p→direct
+  round-trip test would be worth adding when the entrypoint API tests next grow.
+- No browser/Playwright run of the new form (unchanged from Task 7).
+
+### Result
+
+`go build ./...` clean, `go vet ./...` clean, `go test ./... -count=1` green
+(7 packages; api 135s, tunnel 45s). Branch left on `main` per this repo's
+trunk-based convention — no merge or push step remains.
