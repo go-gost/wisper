@@ -16,16 +16,19 @@ var directOff = false
 type nonP2PEntryPoint struct {
 	id       string
 	typ      string
+	peer     string
 	closed   bool
 	closeHit bool
 }
 
-func (f *nonP2PEntryPoint) ID() string                        { return f.id }
-func (f *nonP2PEntryPoint) Type() string                      { return f.typ }
-func (f *nonP2PEntryPoint) Name() string                      { return f.id }
-func (f *nonP2PEntryPoint) Endpoint() string                  { return "" }
-func (f *nonP2PEntryPoint) Entrypoint() string                { return "" }
-func (f *nonP2PEntryPoint) Options() tunnel.Options           { return tunnel.Options{ID: f.id, Name: f.id} }
+func (f *nonP2PEntryPoint) ID() string         { return f.id }
+func (f *nonP2PEntryPoint) Type() string       { return f.typ }
+func (f *nonP2PEntryPoint) Name() string       { return f.id }
+func (f *nonP2PEntryPoint) Endpoint() string   { return "" }
+func (f *nonP2PEntryPoint) Entrypoint() string { return "" }
+func (f *nonP2PEntryPoint) Options() tunnel.Options {
+	return tunnel.Options{ID: f.id, Name: f.id, Peer: f.peer}
+}
 func (f *nonP2PEntryPoint) Run() error                        { return nil }
 func (f *nonP2PEntryPoint) Status() *service.Status           { return nil }
 func (f *nonP2PEntryPoint) Stats() cfg.ServiceStats           { return cfg.ServiceStats{} }
@@ -177,5 +180,31 @@ func TestRestartP2PRunningRestartsTungo(t *testing.T) {
 	// provider registered, not stranded on the one that was stopped.
 	if !registry.P2PRegistry().IsRegistered(provider) {
 		t.Error("the restarted tungo entrypoint registered no p2p provider")
+	}
+}
+
+// TestConsumesP2PHost: a key rotation restarts exactly the entrypoints that
+// ride the shared host. A tungo with a direct upstream does not, and restarting
+// it would drop every flow on its device for an identity it never uses.
+func TestConsumesP2PHost(t *testing.T) {
+	cases := []struct {
+		name string
+		ep   *nonP2PEntryPoint
+		want bool
+	}{
+		{name: "p2p entrypoint", ep: &nonP2PEntryPoint{typ: P2PEntryPoint}, want: true},
+		{name: "tun entrypoint", ep: &nonP2PEntryPoint{typ: TunEntryPoint, peer: "key"}, want: true},
+		{name: "tungo with a peer", ep: &nonP2PEntryPoint{typ: TungoEntryPoint, peer: "key"}, want: true},
+		{name: "tungo with a direct upstream", ep: &nonP2PEntryPoint{typ: TungoEntryPoint}, want: false},
+		{name: "tcp entrypoint", ep: &nonP2PEntryPoint{typ: TCPEntryPoint}, want: false},
+		{name: "udp entrypoint", ep: &nonP2PEntryPoint{typ: UDPEntryPoint}, want: false},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := consumesP2PHost(tc.ep); got != tc.want {
+				t.Fatalf("consumesP2PHost(%s) = %t, want %t", tc.ep.typ, got, tc.want)
+			}
+		})
 	}
 }

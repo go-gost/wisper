@@ -1,11 +1,17 @@
 package entrypoint
 
 import (
+	"context"
+	"errors"
+	"sync/atomic"
 	"testing"
 
+	"github.com/go-gost/core/listener"
+	"github.com/go-gost/p2p/endpoint"
 	cfg "github.com/go-gost/wisper/config"
 	tp "github.com/go-gost/wisper/tunnel"
 	xconfig "github.com/go-gost/x/config"
+	"github.com/go-gost/x/registry"
 )
 
 // newTestNode is the node init assembles: the seed ChainConfig, whose connector
@@ -207,4 +213,85 @@ func TestTungoInitRejectsTransportWithPeer(t *testing.T) {
 		t.Fatalf("init error = %q, want %q", err, want)
 	}
 	_ = s.Close()
+}
+
+// TestTungoPeerlessRunSkipsP2PHost: without a peer the entrypoint has no p2p
+// identity — no key file read, no relay/DERP connection, no provider name. The
+// start reaches the device step and fails there, which is the proof it got that
+// far without touching the shared host.
+func TestTungoPeerlessRunSkipsP2PHost(t *testing.T) {
+	tungoRunConfig(t)
+
+	const id = "tungo-direct-no-host"
+	tungoCleanup(t, id)
+
+	var acquired atomic.Int32
+	orig := acquireP2PHost
+	acquireP2PHost = func(context.Context) (*endpoint.Endpoint, error) {
+		acquired.Add(1)
+		return nil, errors.New("the direct path must not acquire the shared host")
+	}
+	t.Cleanup(func() { acquireP2PHost = orig })
+
+	ep := NewTungoEntryPoint(
+		tp.IDOption(id),
+		tp.NetOption("10.10.100.250/32"),
+		tp.RulesOption("0.0.0.0/0", "::/0"),
+		tp.UpstreamOption(&tp.UpstreamOptions{Addr: "127.0.0.1:1"}),
+	)
+	s := ep.(*tungoEntryPoint)
+	t.Cleanup(func() { _ = ep.Close() })
+
+	deviceErr := errors.New("tungo: no device fd")
+	useDeviceListener(t, func(...listener.Option) listener.Listener {
+		return &failingDeviceListener{err: deviceErr}
+	})
+
+	err := s.Run()
+	if !errors.Is(err, deviceErr) {
+		t.Fatalf("Run error = %v, want the device failure", err)
+	}
+	if got := acquired.Load(); got != 0 {
+		t.Errorf("the shared host was acquired %d times, want 0 for a direct upstream", got)
+	}
+	if registry.P2PRegistry().IsRegistered("tungo-ep-" + id) {
+		t.Error("a direct entrypoint registered a p2p provider")
+	}
+	if tp.P2PHostRunning() {
+		t.Error("a direct entrypoint started the shared p2p host")
+	}
+}
+
+// TestTungoP2PRunAcquiresHost: with a peer the host is the data path, so the
+// start asks for it before anything else and reports its failure.
+func TestTungoP2PRunAcquiresHost(t *testing.T) {
+	tungoRunConfig(t)
+
+	const id = "tungo-p2p-acquires"
+	tungoCleanup(t, id)
+
+	acquireErr := errors.New("shared host unavailable")
+	var acquired atomic.Int32
+	orig := acquireP2PHost
+	acquireP2PHost = func(context.Context) (*endpoint.Endpoint, error) {
+		acquired.Add(1)
+		return nil, acquireErr
+	}
+	t.Cleanup(func() { acquireP2PHost = orig })
+
+	ep := NewTungoEntryPoint(
+		tp.IDOption(id),
+		tp.PeerOption(testPeerKey),
+		tp.NetOption("10.10.100.250/32"),
+	)
+	s := ep.(*tungoEntryPoint)
+	t.Cleanup(func() { _ = ep.Close() })
+
+	err := s.Run()
+	if !errors.Is(err, acquireErr) {
+		t.Fatalf("Run error = %v, want the host failure", err)
+	}
+	if got := acquired.Load(); got != 1 {
+		t.Errorf("the shared host was acquired %d times, want 1", got)
+	}
 }

@@ -17,6 +17,7 @@ import (
 	"github.com/go-gost/core/observer/stats"
 	"github.com/go-gost/core/recorder"
 	"github.com/go-gost/core/service"
+	"github.com/go-gost/p2p/endpoint"
 	cfg "github.com/go-gost/wisper/config"
 	"github.com/go-gost/wisper/event"
 	"github.com/go-gost/wisper/tunnel"
@@ -50,6 +51,12 @@ var newDeviceListener = tungolistener.NewListener
 // over out of band. A var, not a constant, for the same reason: a test can drive
 // both on a desktop build. Production reads the build's OS, as tun.go does.
 var sharedDevice = runtime.GOOS == "android"
+
+// acquireP2PHost takes the process-wide p2p host. It is a var for the same
+// reason as the device step: a test has to prove the direct path never asks for
+// the host at all — a host means reading the key file and dialling the relay —
+// without starting one.
+var acquireP2PHost = tunnel.AcquireP2PHost
 
 // tungoEntryPoint is the split spoke: it owns a tun device (on Android the
 // app's VpnService device) whose flows are terminated by a userspace stack by
@@ -449,12 +456,19 @@ func (s *tungoEntryPoint) RunContext(ctx context.Context) (err error) {
 		return
 	}
 
-	// The identity is process-wide: take a reference on the shared host. A failed
-	// relay connection is not fatal: the engine retries in the background and the
-	// entrypoint keeps running, so it is logged rather than failing the Run.
-	host, err := tunnel.AcquireP2PHost(ctx)
-	if err != nil {
-		return
+	// p2p is optional: only an entrypoint with a peer rides the shared host.
+	// The identity is process-wide there — one host, one key file, one relay
+	// connection — so the reference is taken and given back as a pair. A direct
+	// upstream touches none of it. A failed relay connection is not fatal: the
+	// engine retries in the background and the entrypoint keeps running, so it
+	// is logged rather than failing the Run.
+	p2p := s.peer != ""
+	var host *endpoint.Endpoint
+	if p2p {
+		host, err = acquireP2PHost(ctx)
+		if err != nil {
+			return
+		}
 	}
 	// Until the service is wired, Run owns the reference, the provider
 	// registration and the device claim; afterwards Close gives them back. A
@@ -464,8 +478,10 @@ func (s *tungoEntryPoint) RunContext(ctx context.Context) (err error) {
 	started := false
 	defer func() {
 		if !started {
-			registry.P2PRegistry().Unregister(s.provider)
-			tunnel.ReleaseP2PHost()
+			if p2p {
+				registry.P2PRegistry().Unregister(s.provider)
+				tunnel.ReleaseP2PHost()
+			}
 			s.releaseDevice()
 		}
 	}()
@@ -481,9 +497,11 @@ func (s *tungoEntryPoint) RunContext(ctx context.Context) (err error) {
 	// Register the provider before parsing the chain: the chain node resolves
 	// metadata.p2p by name at parse time. The Unregister clears a stale
 	// registration left by a previous Run in this process.
-	registry.P2PRegistry().Unregister(s.provider)
-	if err = registry.P2PRegistry().Register(s.provider, p2pProvider{host}); err != nil {
-		return
+	if p2p {
+		registry.P2PRegistry().Unregister(s.provider)
+		if err = registry.P2PRegistry().Register(s.provider, p2pProvider{host}); err != nil {
+			return
+		}
 	}
 
 	log := p2pLog().WithFields(map[string]any{
@@ -501,12 +519,14 @@ func (s *tungoEntryPoint) RunContext(ctx context.Context) (err error) {
 	// 10s after launch while the relay session came up 86ms after it gave up.
 	// The path is arranged either way — the first packet establishes it — so
 	// what the blocking call bought was delay, not readiness.
-	go func() {
-		if err := host.PunchContext(ctx, s.peer); err != nil {
-			slog.Warn("tungo entrypoint: punch peer", "peer", s.peer, "err", err)
-			event.Record(s.ID(), event.LevelWarn, "punch %s failed: %v", s.peer, err)
-		}
-	}()
+	if p2p {
+		go func() {
+			if err := host.PunchContext(ctx, s.peer); err != nil {
+				slog.Warn("tungo entrypoint: punch peer", "peer", s.peer, "err", err)
+				event.Record(s.ID(), event.LevelWarn, "punch %s failed: %v", s.peer, err)
+			}
+		}()
+	}
 
 	var forward service.Service
 	{
@@ -614,7 +634,7 @@ func (s *tungoEntryPoint) RunContext(ctx context.Context) (err error) {
 	// would ever close it.
 	closed := s.IsClosed()
 	if !closed {
-		s.forward, s.acquired = forward, true
+		s.forward, s.acquired = forward, p2p
 	}
 	s.mu.Unlock()
 
@@ -745,8 +765,10 @@ func (s *tungoEntryPoint) Close() error {
 		// rules below are — is safe because every swap path (Restart,
 		// restartRunning, handleStartEntrypoint) closes the old instance before a
 		// same-ID successor is constructed, so the name cannot hold one here.
-		registry.P2PRegistry().Unregister(s.provider)
+		// A peerless run never registered, and unregistering then would take a
+		// same-ID successor's provider with the name.
 		if acquired {
+			registry.P2PRegistry().Unregister(s.provider)
 			tunnel.ReleaseP2PHost()
 		}
 		// A start that was refused never claimed the device; releasing it anyway

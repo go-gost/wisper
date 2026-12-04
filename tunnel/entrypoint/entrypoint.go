@@ -284,13 +284,20 @@ func RestartRunning() { restartRunning(nil) }
 // p2p host — p2p, tun and tungo entrypoints — so they come back on a new identity
 // after tunnel.ResetP2PIdentity. Other entrypoint types are left untouched.
 func RestartP2PRunning() {
-	restartRunning(func(ep EntryPoint) bool {
-		switch ep.Type() {
-		case P2PEntryPoint, TunEntryPoint, TungoEntryPoint:
-			return true
-		}
-		return false
-	})
+	restartRunning(consumesP2PHost)
+}
+
+// consumesP2PHost reports whether restarting this entrypoint is required by a
+// rotation of the p2p identity. A tungo with a direct upstream has no such
+// identity, and restarting it would drop every flow on its device for nothing.
+func consumesP2PHost(ep EntryPoint) bool {
+	switch ep.Type() {
+	case P2PEntryPoint, TunEntryPoint:
+		return true
+	case TungoEntryPoint:
+		return ep.Options().Peer != ""
+	}
+	return false
 }
 
 // restartRunning applies the restart to every running entrypoint match accepts

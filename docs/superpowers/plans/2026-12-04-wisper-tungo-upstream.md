@@ -532,7 +532,12 @@ review findings and fixes, deferred items/limitations.
 
 ### Task 3
 
-- Status: pending
+- Status: complete (2026-12-04)
+- Repo: `/root/code/go-gost/wisper` — commit `feat(tungo): gate p2p host use on a configured peer` (the task's own commit; sha in the ledger)
+- Files changed: `tunnel/entrypoint/tungo.go` (`acquireP2PHost` seam, conditional acquire/register/punch/rollback/Close, `s.acquired = p2p`, `endpoint` import), `tunnel/entrypoint/entrypoint.go` (`consumesP2PHost`, `RestartP2PRunning`), `tunnel/entrypoint/tungo_upstream_test.go`, `tunnel/entrypoint/restart_p2p_test.go`
+- Tests: `go test ./tunnel/entrypoint/ -run 'TestConsumesP2PHost\|TestTungoPeerlessRunSkipsP2PHost\|TestTungoP2PRunAcquiresHost'` RED (`undefined: acquireP2PHost`) → GREEN; `go test ./tunnel/entrypoint/ -count=1` → ok (4.1s)
+- Review findings: none yet
+- Deferred: none
 
 ### Task 4
 
