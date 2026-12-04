@@ -134,22 +134,35 @@ func (s *tungoEntryPoint) ID() string   { return s.opts.ID }
 func (s *tungoEntryPoint) Type() string { return TungoEntryPoint }
 func (s *tungoEntryPoint) Name() string { return s.opts.Name }
 
-// Endpoint is the "public side" value — here the hub's base64 public key, the
-// counterpart of a tunnel's public URL.
-func (s *tungoEntryPoint) Endpoint() string { return s.peer }
+// Endpoint is the "public side" value: the peer's base64 public key over p2p,
+// the relay server's address for a direct upstream — the counterpart of a
+// tunnel's public URL.
+func (s *tungoEntryPoint) Endpoint() string {
+	if s.peer != "" {
+		return s.peer
+	}
+	if s.opts.Upstream != nil {
+		return s.opts.Upstream.Addr
+	}
+	return ""
+}
 
 // Entrypoint is the device address. A tungo entrypoint binds no local socket,
 // so the device address is what identifies it.
 func (s *tungoEntryPoint) Entrypoint() string { return s.opts.Net }
 
-// Options returns the entrypoint's configuration. Rules is copied because it is
-// the one field an edit can reach in place (SetRules); the rest is immutable
-// after New.
+// Options returns the entrypoint's configuration. Rules and Upstream are copied
+// because they are the fields the constructor and the API can reach after New;
+// the rest is immutable.
 func (s *tungoEntryPoint) Options() tunnel.Options {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	opts := s.opts
 	opts.Rules = append([]string(nil), s.opts.Rules...)
+	if s.opts.Upstream != nil {
+		u := *s.opts.Upstream
+		opts.Upstream = &u
+	}
 	return opts
 }
 

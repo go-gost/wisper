@@ -473,6 +473,20 @@ type SmuxSettings struct {
 }
 
 // Tunnel holds the persistent state of a single tunnel or entrypoint.
+// Upstream is a tungo entrypoint's direct exit: the gost relay server its flows
+// are dialled through when no p2p peer is configured. An entrypoint with a peer
+// has no upstream — that path is fixed to relay over the tunnel's own tcp
+// stream.
+type Upstream struct {
+	Addr       string `yaml:"addr,omitempty" json:"addr,omitempty"`
+	Transport  string `yaml:"transport,omitempty" json:"transport,omitempty"`
+	ServerName string `yaml:"server_name,omitempty" json:"server_name,omitempty"`
+	Insecure   bool   `yaml:"insecure,omitempty" json:"insecure,omitempty"`
+	Path       string `yaml:"path,omitempty" json:"path,omitempty"`
+	Username   string `yaml:"username,omitempty" json:"username,omitempty"`
+	Password   string `yaml:"password,omitempty" json:"password,omitempty"`
+}
+
 type Tunnel struct {
 	ID          string
 	Name        string
@@ -553,6 +567,10 @@ type Tunnel struct {
 	// to the running entrypoint in place — editing the list does not rebuild the
 	// entrypoint, so the device is not taken down.
 	Rules []string `yaml:"rules,omitempty" json:"rules,omitempty"`
+
+	// Upstream is a tungo entrypoint's direct exit: the relay server dialled
+	// when Peer is empty. Nil for every other type and for a p2p entrypoint.
+	Upstream *Upstream `yaml:"upstream,omitempty" json:"upstream,omitempty"`
 
 	// ShareLAN lists the hub-side LAN subnets a tun hub shares with its
 	// spokes, comma-separated CIDRs. Empty disables sharing.

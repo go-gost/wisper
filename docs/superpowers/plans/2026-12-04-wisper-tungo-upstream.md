@@ -541,7 +541,12 @@ review findings and fixes, deferred items/limitations.
 
 ### Task 4
 
-- Status: pending
+- Status: complete (2026-12-04)
+- Repo: `/root/code/go-gost/wisper` — commit `feat(tungo): persist the upstream in the entrypoint config` (the task's own commit; sha in the ledger)
+- Files changed: `config/config.go` (`Upstream` type, `Tunnel.Upstream`), `tunnel/upstream.go` (`UpstreamFromConfig`, `ToConfig`), `tunnel/entrypoint/entrypoint.go` (Load/Save literals), `tunnel/tunnel.go` (Load/Save literals + `optionsOf`), `tunnel/entrypoint/tungo.go` (`Options()` copies the block, `Endpoint()` derives from it), `config/upstream_test.go` (new), `tunnel/upstream_test.go`, `tunnel/entrypoint/tungo_upstream_test.go`
+- Tests: `go test ./config/ ./tunnel/ ./tunnel/entrypoint/ -run 'TestUpstreamConfig|TestTungoUpstreamRoundTrip|TestTungoEndpointPrefersPeer|TestTungoOptionsCopyUpstream'` RED (missing field/functions) → GREEN; full three packages `-count=1` → ok
+- Review findings: the plan's file list named `restartTunnels`, but the path a restart actually takes is `optionsOf` in `tunnel/tunnel.go` (used by `Restart`/`restartRunning`); without `UpstreamOption(opts.Upstream)` there a device restart would silently drop the upstream. Added there, and the Load/Save literals for symmetry.
+- Deferred: none
 
 ### Task 5
 

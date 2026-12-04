@@ -805,6 +805,8 @@ func LoadConfig() {
 			ShareMode:     cfg.ShareMode,
 			LanAllow:      cfg.LanAllow,
 			LanRoutes:     cfg.LanRoutes,
+			Rules:         cfg.Rules,
+			Upstream:      UpstreamFromConfig(cfg.Upstream),
 			CreatedAt:     cfg.CreatedAt,
 			Stats:         cfg.Stats,
 			StatsBaseline: cfg.StatsBaseline,
@@ -867,6 +869,8 @@ func SaveConfig() error {
 			ShareMode:     opts.ShareMode,
 			LanAllow:      opts.LanAllow,
 			LanRoutes:     opts.LanRoutes,
+			Rules:         opts.Rules,
+			Upstream:      opts.Upstream.ToConfig(),
 			Favorite:      tun.IsFavorite(),
 			Closed:        tun.IsClosed(),
 			CreatedAt:     opts.CreatedAt,
@@ -926,6 +930,7 @@ func TunnelOptions(opts Options) []Option {
 		LanAllowOption(opts.LanAllow),
 		LanRoutesOption(opts.LanRoutes...),
 		RulesOption(opts.Rules...),
+		UpstreamOption(opts.Upstream),
 	}
 }
 

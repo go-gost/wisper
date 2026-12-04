@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"net"
 	"strings"
+
+	"github.com/go-gost/wisper/config"
 )
 
 // Upstream transports are gost dialer names: they select how the connection to
@@ -109,4 +111,38 @@ func (o UpstreamOptions) Validate(hasPeer bool) error {
 		return fmt.Errorf("upstream.path must start with /")
 	}
 	return nil
+}
+
+// UpstreamFromConfig converts the persisted block into the runtime one. Nil
+// stays nil: an absent block is an entrypoint with no direct exit, not an empty
+// one.
+func UpstreamFromConfig(u *config.Upstream) *UpstreamOptions {
+	if u == nil {
+		return nil
+	}
+	return &UpstreamOptions{
+		Addr:       u.Addr,
+		Transport:  u.Transport,
+		ServerName: u.ServerName,
+		Insecure:   u.Insecure,
+		Path:       u.Path,
+		Username:   u.Username,
+		Password:   u.Password,
+	}
+}
+
+// ToConfig converts the runtime block into the persisted one. Nil stays nil.
+func (o *UpstreamOptions) ToConfig() *config.Upstream {
+	if o == nil {
+		return nil
+	}
+	return &config.Upstream{
+		Addr:       o.Addr,
+		Transport:  o.Transport,
+		ServerName: o.ServerName,
+		Insecure:   o.Insecure,
+		Path:       o.Path,
+		Username:   o.Username,
+		Password:   o.Password,
+	}
 }

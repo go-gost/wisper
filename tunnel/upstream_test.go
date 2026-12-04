@@ -1,6 +1,10 @@
 package tunnel
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/go-gost/wisper/config"
+)
 
 // normalize returns a normalized copy, which is how every caller builds the
 // value it validates and stores.
@@ -187,5 +191,48 @@ func TestUpstreamOptionCopies(t *testing.T) {
 	UpstreamOption(nil)(&cleared)
 	if cleared.Upstream != nil {
 		t.Fatalf("UpstreamOption(nil) set Upstream = %+v, want nil", cleared.Upstream)
+	}
+}
+
+// TestUpstreamConfigMapping: the file carries its own type (the config package
+// cannot import this one), so the conversion is explicit and must not lose a
+// field or invent a block where there was none.
+func TestUpstreamConfigMapping(t *testing.T) {
+	if got := UpstreamFromConfig(nil); got != nil {
+		t.Fatalf("UpstreamFromConfig(nil) = %+v, want nil", got)
+	}
+	var nilOpts *UpstreamOptions
+	if got := nilOpts.ToConfig(); got != nil {
+		t.Fatalf("nil ToConfig() = %+v, want nil", got)
+	}
+
+	in := &config.Upstream{
+		Addr:       "relay.example.com:443",
+		Transport:  UpstreamTransportWSS,
+		ServerName: "sni.example.com",
+		Insecure:   true,
+		Path:       "/custom",
+		Username:   "bob",
+		Password:   "secret",
+	}
+
+	opts := UpstreamFromConfig(in)
+	if opts == nil {
+		t.Fatal("UpstreamFromConfig = nil for a full block")
+	}
+	want := UpstreamOptions{
+		Addr:       in.Addr,
+		Transport:  in.Transport,
+		ServerName: in.ServerName,
+		Insecure:   in.Insecure,
+		Path:       in.Path,
+		Username:   in.Username,
+		Password:   in.Password,
+	}
+	if *opts != want {
+		t.Fatalf("UpstreamFromConfig = %+v, want %+v", *opts, want)
+	}
+	if back := opts.ToConfig(); back == nil || *back != *in {
+		t.Fatalf("ToConfig() = %+v, want %+v", back, in)
 	}
 }

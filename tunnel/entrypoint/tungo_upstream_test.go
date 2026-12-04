@@ -1,8 +1,10 @@
 package entrypoint
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"os"
 	"sync/atomic"
 	"testing"
 
@@ -293,5 +295,135 @@ func TestTungoP2PRunAcquiresHost(t *testing.T) {
 	}
 	if got := acquired.Load(); got != 1 {
 		t.Errorf("the shared host was acquired %d times, want 1", got)
+	}
+}
+
+// TestTungoUpstreamRoundTrip: the upstream is part of the saved entrypoint, so
+// a restart — or a reload after the process was down — reads it back. A field
+// that survives only in memory comes back empty, and a direct entrypoint then
+// has no exit at all and refuses to start.
+func TestTungoUpstreamRoundTrip(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	cfg.Set(&cfg.Config{})
+
+	const id = "tungo-upstream-roundtrip"
+	tungoCleanup(t, id)
+	for i := Count() - 1; i >= 0; i-- {
+		Delete(GetIndex(i).ID())
+	}
+	t.Cleanup(func() {
+		for i := Count() - 1; i >= 0; i-- {
+			Delete(GetIndex(i).ID())
+		}
+	})
+
+	up := &tp.UpstreamOptions{
+		Addr:       "relay.example.com:443",
+		Transport:  tp.UpstreamTransportWSS,
+		ServerName: "sni.example.com",
+		Insecure:   true,
+		Path:       "/custom",
+		Username:   "bob",
+		Password:   "secret",
+	}
+	ep := NewTungoEntryPoint(
+		tp.IDOption(id),
+		tp.NetOption("10.10.100.250/32"),
+		tp.UpstreamOption(up),
+	)
+	Add(ep)
+	if err := ep.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	if err := SaveConfig(); err != nil {
+		t.Fatalf("SaveConfig: %v", err)
+	}
+	saved := cfg.Get().EntryPoints
+	if len(saved) != 1 {
+		t.Fatalf("saved %d entrypoints, want 1", len(saved))
+	}
+	if saved[0].Upstream == nil {
+		t.Fatal("the upstream was dropped on save")
+	}
+	if got := saved[0].Upstream; *got != (cfg.Upstream{
+		Addr:       up.Addr,
+		Transport:  up.Transport,
+		ServerName: up.ServerName,
+		Insecure:   up.Insecure,
+		Path:       up.Path,
+		Username:   up.Username,
+		Password:   up.Password,
+	}) {
+		t.Fatalf("persisted upstream = %+v, want %+v", *got, *up)
+	}
+
+	raw, err := os.ReadFile("wisper.yaml")
+	if err != nil {
+		t.Fatalf("read back the config: %v", err)
+	}
+	for _, key := range []string{"upstream:", "server_name: sni.example.com", "path: /custom"} {
+		if !bytes.Contains(raw, []byte(key)) {
+			t.Errorf("wisper.yaml carries no %q:\n%s", key, raw)
+		}
+	}
+
+	// Load it the way a restart does. The saved entrypoint is stopped, so the
+	// load rebuilds the object without starting a device.
+	Delete(id)
+	LoadConfig()
+	loaded := Get(id)
+	if loaded == nil {
+		t.Fatal("LoadConfig restored no entrypoint")
+	}
+	got := loaded.Options().Upstream
+	if got == nil {
+		t.Fatal("loaded Upstream = nil")
+	}
+	if *got != *up {
+		t.Fatalf("loaded upstream = %+v, want %+v", *got, *up)
+	}
+}
+
+// TestTungoEndpointPrefersPeer: the endpoint a list shows is where the entrypoint
+// reaches its exit — the peer key over p2p, the relay address otherwise, and
+// nothing when neither is configured.
+func TestTungoEndpointPrefersPeer(t *testing.T) {
+	withPeer := NewTungoEntryPoint(
+		tp.PeerOption(testPeerKey),
+		tp.UpstreamOption(nil),
+	).(*tungoEntryPoint)
+	if got := withPeer.Endpoint(); got != testPeerKey {
+		t.Errorf("Endpoint() = %q, want the peer key", got)
+	}
+
+	direct := NewTungoEntryPoint(
+		tp.UpstreamOption(&tp.UpstreamOptions{Addr: "relay.example.com:9000"}),
+	).(*tungoEntryPoint)
+	if got := direct.Endpoint(); got != "relay.example.com:9000" {
+		t.Errorf("Endpoint() = %q, want the upstream address", got)
+	}
+
+	empty := NewTungoEntryPoint().(*tungoEntryPoint)
+	if got := empty.Endpoint(); got != "" {
+		t.Errorf("Endpoint() = %q, want empty", got)
+	}
+}
+
+// TestTungoOptionsCopyUpstream: Options hands out a copy, so a caller (the API
+// building an update) cannot rewrite a live entrypoint's upstream through it.
+func TestTungoOptionsCopyUpstream(t *testing.T) {
+	s := NewTungoEntryPoint(
+		tp.UpstreamOption(&tp.UpstreamOptions{Addr: "relay.example.com:9000"}),
+	).(*tungoEntryPoint)
+
+	opts := s.Options()
+	if opts.Upstream == nil {
+		t.Fatal("Options().Upstream = nil")
+	}
+	opts.Upstream.Addr = "changed.example.com:9000"
+	if got := s.Options().Upstream.Addr; got != "relay.example.com:9000" {
+		t.Fatalf("the live upstream changed to %q through the returned copy", got)
 	}
 }
