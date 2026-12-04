@@ -313,6 +313,24 @@ export interface EntrypointOptions {
   /** A tungo entrypoint's split list: destinations that go through the hub,
    *  everything else dialled directly. Empty is a working split (all direct). */
   rules?: string[];
+  /** A tungo entrypoint's direct exit: the relay server dialled when `peer` is
+   *  empty. The password is write-only — the response reports `has_password`. */
+  upstream?: UpstreamOptions;
+}
+
+/** A tungo entrypoint's direct upstream. */
+export interface UpstreamOptions {
+  addr?: string;
+  /** 'tcp' (default) | 'tls' | 'ws' | 'wss'. */
+  transport?: string;
+  /** TLS server name (SNI) and WebSocket Host header. */
+  server_name?: string;
+  /** Skip certificate verification; false is the default. */
+  insecure?: boolean;
+  /** WebSocket request path ('/ws' by default). */
+  path?: string;
+  username?: string;
+  has_password?: boolean;
 }
 
 /** One row of a tun spoke's local peer view. */

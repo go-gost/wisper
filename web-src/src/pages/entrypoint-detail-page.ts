@@ -81,6 +81,19 @@ export class EntrypointDetailPage extends LitElement {
   @state() private _shareMode = 'auto';
   /** Opt-in mesh data path; the hub link remains the fallback. */
   @state() private _direct = false;
+  /** A tungo entrypoint's direct exit: the relay server dialled when no peer is
+   *  configured. The password is write-only; `_upstreamHasPassword` says one is
+   *  stored, and an empty box means "keep it". */
+  @state() private _upstreamAddr = '';
+  @state() private _upstreamTransport = 'tcp';
+  @state() private _upstreamServerName = '';
+  @state() private _upstreamInsecure = false;
+  @state() private _upstreamPath = '';
+  @state() private _upstreamUsername = '';
+  @state() private _upstreamPassword = '';
+  @state() private _upstreamHasPassword = false;
+  /** Whether the upstream's advanced fields are open. */
+  @state() private _upstreamAdvancedOpen = false;
 
   private _unsubs: (() => void)[] = [];
 
@@ -190,6 +203,15 @@ export class EntrypointDetailPage extends LitElement {
     this._rules = '';
     this._rulesSearch = '';
     this._newRule = '';
+    this._upstreamAddr = '';
+    this._upstreamTransport = 'tcp';
+    this._upstreamServerName = '';
+    this._upstreamInsecure = false;
+    this._upstreamPath = '';
+    this._upstreamUsername = '';
+    this._upstreamPassword = '';
+    this._upstreamHasPassword = false;
+    this._upstreamAdvancedOpen = false;
     this._rulesEditorOpen = false;
     this._rulesDraft = '';
     this._rulesEditorTrigger = null;
@@ -218,6 +240,16 @@ export class EntrypointDetailPage extends LitElement {
     this._shareLAN = ep.options?.share_lan ?? '';
     this._shareMode = ep.options?.share_mode || 'auto';
     this._direct = ep.options?.direct === true;
+    const up = ep.options?.upstream;
+    this._upstreamAddr = up?.addr ?? '';
+    this._upstreamTransport = up?.transport || 'tcp';
+    this._upstreamServerName = up?.server_name ?? '';
+    this._upstreamInsecure = up?.insecure === true;
+    this._upstreamPath = up?.path ?? '';
+    this._upstreamUsername = up?.username ?? '';
+    this._upstreamHasPassword = up?.has_password === true;
+    // The secret itself never comes back: only whether one is stored.
+    this._upstreamPassword = '';
   }
 
   // ── Split rules ──────────────────────────────────────────────────────
@@ -453,12 +485,26 @@ export class EntrypointDetailPage extends LitElement {
       return;
     }
 
-    // Every p2p, tun and tungo entrypoint dials its hub by key: without one
-    // there is nobody to reach, and Listen() refuses it ("requires a peer public
-    // key"). Refuse it here, before a device is armed for a dead tunnel.
-    if ((this.entrypointType === 'p2p' || this._usesDevice) && !this._peer.trim()) {
+    // A p2p or tun entrypoint dials its hub by key: without one there is nobody
+    // to reach. A tungo split may instead dial a relay server directly, so it
+    // needs an exit of one kind or the other.
+    const peerlessDirect =
+      this.entrypointType === 'tungo' && !this._peer.trim() && !!this._upstreamAddr.trim();
+    if (!peerlessDirect && (this.entrypointType === 'p2p' || this._usesDevice) && !this._peer.trim()) {
       this._showSnackbar(`${t('entrypointPeerKey')}: ${t('requiredField')}`);
       return;
+    }
+    if (this.entrypointType === 'tungo' && !this._peer.trim() && !this._upstreamAddr.trim()) {
+      this._showSnackbar(t('upstreamOrPeerRequired'));
+      return;
+    }
+    if (this._peer.trim() && this.entrypointType === 'tungo') {
+      // Over the peer's tunnel the exit is fixed; a transport choice here would
+      // be silently ignored, which is worse than refusing it.
+      if (this._upstreamAddr.trim() || this._upstreamTransport !== 'tcp') {
+        this._showSnackbar(t('upstreamP2PFixed'));
+        return;
+      }
     }
 
     // A device entrypoint's tun device must exist before it can be created, and
@@ -516,6 +562,22 @@ export class EntrypointDetailPage extends LitElement {
               .split('\n')
               .map((s) => s.trim())
               .filter(Boolean)
+            : undefined,
+        // A tungo split without a peer dials this relay server. The block is
+        // omitted when the exit is the peer's tunnel, so the stored one (if any)
+        // stays untouched. The password is sent only when the operator typed
+        // one: the response never echoes it, so omitting it means "keep".
+        upstream:
+          this.entrypointType === 'tungo' && !this._peer.trim() && this._upstreamAddr.trim()
+            ? {
+                addr: this._upstreamAddr.trim(),
+                transport: this._upstreamTransport || 'tcp',
+                server_name: this._upstreamServerName.trim() || undefined,
+                insecure: this._upstreamInsecure || undefined,
+                path: this._upstreamPath.trim() || undefined,
+                username: this._upstreamUsername.trim() || undefined,
+                password: this._upstreamPassword ? this._upstreamPassword : undefined,
+              }
             : undefined,
       };
 
@@ -1319,6 +1381,14 @@ export class EntrypointDetailPage extends LitElement {
                     ${ep.options?.dns
                       ? html`<div class="info-row"><span class="info-label">${t('fieldDNS')}</span><span class="info-value text">${ep.options.dns}</span></div>`
                       : ''}
+                    <!-- A split without a peer exits through this relay server.
+                         The password is never shown; nothing to show for it. -->
+                    ${this.entrypointType === 'tungo' && !peer && ep.options?.upstream?.addr
+                      ? html`<div class="info-row">
+                          <span class="info-label">${t('fieldUpstreamAddr')}</span>
+                          <span class="info-value text">${ep.options.upstream.addr} · ${(ep.options.upstream.transport || 'tcp').toUpperCase()}</span>
+                        </div>`
+                      : ''}
                     <!-- The split itself. An empty list is a working split
                          (everything direct), so it is shown rather than
                          hidden as "not configured". -->
@@ -1542,15 +1612,83 @@ export class EntrypointDetailPage extends LitElement {
                     <!-- The hub this device dials. It belongs with the device
                          address above, not at the bottom of the form: the two
                          together are "which side of the tunnel is this node".
-                         Required — a device entrypoint with no peer has nobody to
-                         reach, and the host refuses to start it. -->
+                         Required for tun and p2p — a device entrypoint with no
+                         peer has nobody to reach. A tungo split may instead dial
+                         a relay server directly, so for it this is one of two
+                         exits. -->
                     <div class="form-group">
                       <label class="form-label">
-                        ${t('entrypointPeerKey')}<span class="required-mark" title="${t('requiredField')}">*</span>
+                        ${t('entrypointPeerKey')}${this.entrypointType === 'tungo' ? '' : html`<span class="required-mark" title="${t('requiredField')}">*</span>`}
                       </label>
                       <input class="form-input" .value=${this._peer} placeholder="${t('peersKeyPlaceholder')}"
                         @input=${(e: Event) => { this._peer = (e.target as HTMLInputElement).value; }}>
+                      ${this.entrypointType === 'tungo' && !this._peer.trim()
+                        ? html`<div class="p2p-hint">${t('upstreamOrPeerHint')}</div>`
+                        : ''}
                     </div>
+                    <!-- The split's other exit: a relay server dialled directly.
+                         Shown only when no peer is typed — with a peer the exit
+                         is the peer's tunnel, fixed to relay over tcp. -->
+                    ${this.entrypointType === 'tungo' && !this._peer.trim()
+                      ? html`
+                    <div class="form-group">
+                      <label class="form-label">${t('fieldUpstreamAddr')}</label>
+                      <input class="form-input" .value=${this._upstreamAddr} placeholder="${t('upstreamAddrPlaceholder')}"
+                        @input=${(e: Event) => { this._upstreamAddr = (e.target as HTMLInputElement).value; }}>
+                      <div class="p2p-hint">${t('upstreamHint')}</div>
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label">${t('fieldUpstreamTransport')}</label>
+                      <select class="form-input" .value=${this._upstreamTransport}
+                        @change=${(e: Event) => { this._upstreamTransport = (e.target as HTMLSelectElement).value; }}>
+                        ${['tcp', 'tls', 'ws', 'wss'].map((tr) => html`
+                          <option value=${tr} ?selected=${this._upstreamTransport === tr}>${tr}</option>
+                        `)}
+                      </select>
+                    </div>
+                    <details class="rules-disclosure" ?open=${this._upstreamAdvancedOpen}
+                      @toggle=${(e: Event) => { this._upstreamAdvancedOpen = (e.target as HTMLDetailsElement).open; }}>
+                      <summary>
+                        <span class="rules-show">${t('upstreamAdvanced')}</span>
+                        <span class="rules-hide">${t('upstreamAdvanced')}</span>
+                      </summary>
+                      <div class="form-group">
+                        <label class="form-label">${t('fieldUpstreamServerName')}</label>
+                        <input class="form-input" .value=${this._upstreamServerName} placeholder="${t('upstreamServerNamePlaceholder')}"
+                          @input=${(e: Event) => { this._upstreamServerName = (e.target as HTMLInputElement).value; }}>
+                      </div>
+                      ${this._upstreamTransport === 'ws' || this._upstreamTransport === 'wss'
+                        ? html`
+                      <div class="form-group">
+                        <label class="form-label">${t('fieldUpstreamPath')}</label>
+                        <input class="form-input" .value=${this._upstreamPath} placeholder="/ws"
+                          @input=${(e: Event) => { this._upstreamPath = (e.target as HTMLInputElement).value; }}>
+                      </div>`
+                        : ''}
+                      ${this._upstreamTransport === 'tls' || this._upstreamTransport === 'wss'
+                        ? html`
+                      <div class="switch-row">
+                        <span class="switch-label">${t('fieldUpstreamInsecure')}</span>
+                        <div class="switch ${this._upstreamInsecure ? 'on' : ''}"
+                          @click=${() => { this._upstreamInsecure = !this._upstreamInsecure; }}>
+                          <div class="switch-knob"></div>
+                        </div>
+                      </div>`
+                        : ''}
+                      <div class="form-group">
+                        <label class="form-label">${t('fieldUpstreamUsername')}</label>
+                        <input class="form-input" .value=${this._upstreamUsername} autocomplete="off"
+                          @input=${(e: Event) => { this._upstreamUsername = (e.target as HTMLInputElement).value; }}>
+                      </div>
+                      <div class="form-group">
+                        <label class="form-label">${t('fieldUpstreamPassword')}</label>
+                        <input class="form-input" type="password" .value=${this._upstreamPassword}
+                          autocomplete="new-password"
+                          placeholder="${this._upstreamHasPassword ? t('upstreamPasswordKeep') : ''}"
+                          @input=${(e: Event) => { this._upstreamPassword = (e.target as HTMLInputElement).value; }}>
+                      </div>
+                    </details>`
+                      : ''}
                     <div class="form-group">
                       <label class="form-label">${t('fieldMTU')}</label>
                       <input class="form-input" type="number" .value=${this._mtu ? String(this._mtu) : ''} placeholder="1300"
@@ -1596,6 +1734,9 @@ export class EntrypointDetailPage extends LitElement {
                       <label class="form-label">${t('fieldRules')}</label>
                       <div class="rules-editor-header">
                         <span class="rules-count">${this._ruleCountLabel()}</span>
+                        <button type="button" class="rules-link-btn" @click=${() => { this._rules = '0.0.0.0/0\n::/0'; }}>
+                          ${t('rulesAllTraffic')}
+                        </button>
                         <button type="button" class="rules-link-btn" @click=${this._openRulesEditor}>
                           ${t('rulesEditAll')}
                         </button>

@@ -142,7 +142,7 @@ const en: Record<string, string> = {
   typeTunDesc: 'Host a tun device and route between the peers that reach it over p2p — no port, no public URL',
   typeTunEntryDesc: 'Join the virtual network of a peer (tun device)',
   typeTungo: 'TUN Split',
-  typeTungoEntryDesc: 'Join a peer\'s network for the listed destinations only, and dial everything else directly',
+  typeTungoEntryDesc: 'Split this device: listed destinations exit through a peer tunnel or a relay server, everything else dials directly',
 
   // Notifications
   copiedToClipboard: 'Copied to clipboard',
@@ -249,12 +249,33 @@ const en: Record<string, string> = {
   fieldRulesHint:
     'One destination per line: a domain, an IP or a CIDR (e.g. 192.168.100.0/24). A domain is matched exactly, so a subdomain needs the leading-dot form: .example.com matches example.com and every name under it, while example.com matches only that name. Listed destinations go through the hub; everything else is dialled directly. An empty list is a working split — all traffic goes direct.',
   rulesCount: '{n} rules',
+  rulesAllTraffic: 'All traffic',
   rulesEmptyDirect: 'Empty list — all traffic goes direct',
   rulesShowAll: 'Show all {n} rules',
   rulesHideAll: 'Hide all {n} rules',
   rulesEditAll: 'Edit all',
   rulesSearchLabel: 'Find a rule',
   rulesSearchPlaceholder: 'Search domains, IPs or CIDRs',
+  // A tungo split's direct exit: a gost relay server dialled when no peer key
+  // is given. The peer path is fixed to relay over tcp.
+  fieldUpstreamAddr: 'Relay server',
+  upstreamAddrPlaceholder: 'relay.example.com:443',
+  upstreamHint:
+    'Without a peer key this device dials the relay server itself. With one, the exit is the peer tunnel and this is unused.',
+  upstreamOrPeerHint:
+    'Fill in the peer key to ride a p2p tunnel, or a relay server below to dial one directly.',
+  upstreamOrPeerRequired: 'Peer key or relay server is required',
+  upstreamP2PFixed:
+    'With a peer key the exit is fixed to relay over tcp: clear the relay server and transport.',
+  fieldUpstreamTransport: 'Transport',
+  upstreamAdvanced: 'Authentication and TLS',
+  fieldUpstreamServerName: 'TLS server name',
+  upstreamServerNamePlaceholder: 'Defaults to the relay host',
+  fieldUpstreamPath: 'WebSocket path',
+  fieldUpstreamInsecure: 'Skip certificate verification',
+  fieldUpstreamUsername: 'Username',
+  fieldUpstreamPassword: 'Password',
+  upstreamPasswordKeep: 'Stored — leave blank to keep',
   rulesAddLabel: 'New rule',
   rulesAddPlaceholder: 'Add a domain, IP or CIDR',
   rulesAdd: 'Add',

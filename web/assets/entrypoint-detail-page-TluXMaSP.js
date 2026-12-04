@@ -1,101 +1,101 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/index-DP0Rtag7.js","assets/index-BPj8V9nW.css"])))=>i.map(i=>d[i]);
-import{a as w,G as k,v as f,h as T,d as D,c as t,A as h,b as i,_ as b,w as R,l as S,n as E,x as I,u as z,i as q,t as P}from"./index-DP0Rtag7.js";import{e as C,d as A,m,c as v,a as g,b as y,n as $,r as l}from"./format-CeJZ-yRB.js";import{i as d}from"./app-scaffold-BNQ0wL1b.js";import{t as N}from"./type-icons-DvFgXXJ2.js";import{a as L}from"./transport-ByJLqtCQ.js";import{t as _,a as x}from"./vpn-DSlRhpmX.js";import{c as F}from"./clipboard-C3x8_sid.js";import{r as M}from"./entrypoint-request-BJdL8PIp.js";var O=Object.defineProperty,H=Object.getOwnPropertyDescriptor,o=(e,s,n,p)=>{for(var c=p>1?void 0:p?H(s,n):s,a=e.length-1,u;a>=0;a--)(u=e[a])&&(c=(p?u(s,n,c):u(c))||c);return p&&c&&O(s,n,c),c};let r=class extends w{constructor(){super(...arguments),this.entrypointType="tcp",this.entrypointId="",this._poll=0,this._requestBackend=new k,this._latestRequestFor="",this.mode="view",this._entrypoint=null,this._latestRequest=null,this._saving=!1,this._snackbar="",this._showDeleteDialog=!1,this._showResetDialog=!1,this._resetKind="",this._name="",this._endpoint="",this._tunnelId="",this._peer="",this._showPeer=!1,this._showTransportDetail=!1,this._formId="",this._protocol="tcp",this._keepalive=!0,this._net="",this._mtu=0,this._deviceName="",this._routes="",this._dns="",this._rules="",this._rulesSearch="",this._newRule="",this._rulesEditorOpen=!1,this._rulesDraft="",this._rulesEditorTrigger=null,this._shareLAN="",this._shareMode="auto",this._direct=!1,this._unsubs=[]}connectedCallback(){super.connectedCallback(),this._load(),this._poll=window.setInterval(()=>{f()},5e3),this._unsubs.push(T(()=>{this._load(),this.requestUpdate()}))}disconnectedCallback(){window.clearInterval(this._poll),this._poll=0,this._setRulesBackgroundInert(!1),super.disconnectedCallback();for(const e of this._unsubs)e();this._unsubs=[]}updated(e){e.has("_rulesEditorOpen")&&(this._setRulesBackgroundInert(this._rulesEditorOpen),this._rulesEditorOpen?this.renderRoot.querySelector(".rules-bulk-textarea")?.focus():(this._rulesEditorTrigger?.focus(),this._rulesEditorTrigger=null))}_load(){const e=this.entrypointId,s=window.location.search.includes("edit");if(e==="new"||!e){if(this.mode==="create")return;this.mode="create",this._entrypoint=null,this._latestRequest=null,this._latestRequestFor="",this._resetForm();return}if(this.mode==="edit"&&this._entrypoint?.id===e)return;const n=D().find(p=>p.id===e);n&&(this._entrypoint=n,this._loadLatestRequest(n),s?(this.mode="edit",this._populateForm(n)):(this.mode!=="edit"||this._entrypoint?.id!==e)&&(this.mode="view",this._populateForm(n)))}_loadLatestRequest(e){this.entrypointType!=="tungo"||this._latestRequestFor===e.id||(this._latestRequestFor=e.id,this._latestRequest=null,this._requestBackend.getEntrypointRequests(e.id,1).then(s=>{this._latestRequestFor===e.id&&(this._latestRequest=s.requests?.[0]??null)}).catch(()=>{this._latestRequestFor===e.id&&(this._latestRequest=null)}))}_resetForm(){this._name="",this._endpoint="",this._tunnelId="",this._peer="",this._formId="",this._showTransportDetail=!1,this._protocol="tcp",this._keepalive=!0,this._net="",this._mtu=0,this._deviceName="",this._routes="",this._dns="",this._rules="",this._rulesSearch="",this._newRule="",this._rulesEditorOpen=!1,this._rulesDraft="",this._rulesEditorTrigger=null,this._shareLAN="",this._shareMode="auto",this._direct=!1}_populateForm(e){this._name=e.name,this._endpoint=e.entrypoint,this._tunnelId=e.id??"",this._peer=e.options?.peer??"",this._formId!==e.id&&(this._formId=e.id??"",this._showTransportDetail=!1),this._protocol=e.options?.protocol==="udp"?"udp":"tcp",this._keepalive=e.options?.keepalive??!0,this._net=e.options?.net??"",this._mtu=e.options?.mtu??0,this._deviceName=e.options?.device_name??"",this._routes=e.options?.routes??"",this._dns=e.options?.dns??"",this._rules=(e.options?.rules??[]).join(`
-`),this._shareLAN=e.options?.share_lan??"",this._shareMode=e.options?.share_mode||"auto",this._direct=e.options?.direct===!0}_ruleLines(){return this._rules.split(`
-`).map((e,s)=>({line:s,value:e.trim()})).filter(e=>e.value!=="")}_ruleCountLabel(e=this._rules){const s=e.split(`
-`).map(n=>n.trim()).filter(Boolean).length;return s?t("rulesCount",{n:s}):t("rulesEmptyDirect")}_matchingRules(){const e=this._rulesSearch.trim().toLocaleLowerCase();return e?this._ruleLines().filter(s=>s.value.toLocaleLowerCase().includes(e)).slice(0,50):[]}_removeRule(e){const s=this._rules.split(`
-`);s.splice(e,1),this._rules=s.join(`
-`)}_addRule(){const e=this._newRule.trim();if(!e||this._ruleLines().some(n=>n.value===e)){this._newRule="";return}const s=this._rules.trimEnd();this._rules=s?`${s}
-${e}`:e,this._newRule=""}_openRulesEditor(e){this._rulesEditorTrigger=e.currentTarget,this._rulesDraft=this._rules,this._rulesEditorOpen=!0}_closeRulesEditor(e){e&&(this._rules=this._rulesDraft),this._rulesEditorOpen=!1}_setRulesBackgroundInert(e){this.renderRoot.querySelector("app-scaffold")?.toggleAttribute("inert",e)}_handleRulesEditorKeydown(e){if(e.key==="Escape"){e.preventDefault(),this._closeRulesEditor(!1);return}if(e.key!=="Tab")return;const s=this.renderRoot.querySelector(".rules-editor-panel");if(!s)return;const n=Array.from(s.querySelectorAll('textarea:not([disabled]), input:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])'));if(!n.length)return;const p=s.getRootNode().activeElement,c=n[0],a=n[n.length-1];e.shiftKey&&p===c?(e.preventDefault(),a.focus()):!e.shiftKey&&p===a&&(e.preventDefault(),c.focus())}_renderTransport(e){if(e.status!=="running")return h;const s=L(e.peer_transport);return s?i`
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/index-DR_Dc6Ns.js","assets/index-BPj8V9nW.css"])))=>i.map(i=>d[i]);
+import{a as x,G as k,v as m,h as T,d as D,c as e,A as h,b as a,_ as f,w as R,l as S,n as P,x as A,u as E,i as I,t as N}from"./index-DR_Dc6Ns.js";import{e as z,d as q,m as b,c as v,a as _,b as g,n as w,r as l}from"./format-Bg8ZYNvk.js";import{i as p}from"./app-scaffold-CoQxeWyt.js";import{t as C}from"./type-icons-DvFgXXJ2.js";import{a as L}from"./transport-UYTN5cTO.js";import{t as y,a as $}from"./vpn-Cw-_m3Hq.js";import{c as O}from"./clipboard-C3x8_sid.js";import{r as F}from"./entrypoint-request-BJdL8PIp.js";var M=Object.defineProperty,H=Object.getOwnPropertyDescriptor,o=(t,s,r,d)=>{for(var u=d>1?void 0:d?H(s,r):s,i=t.length-1,c;i>=0;i--)(c=t[i])&&(u=(d?c(s,r,u):c(u))||u);return d&&u&&M(s,r,u),u};let n=class extends x{constructor(){super(...arguments),this.entrypointType="tcp",this.entrypointId="",this._poll=0,this._requestBackend=new k,this._latestRequestFor="",this.mode="view",this._entrypoint=null,this._latestRequest=null,this._saving=!1,this._snackbar="",this._showDeleteDialog=!1,this._showResetDialog=!1,this._resetKind="",this._name="",this._endpoint="",this._tunnelId="",this._peer="",this._showPeer=!1,this._showTransportDetail=!1,this._formId="",this._protocol="tcp",this._keepalive=!0,this._net="",this._mtu=0,this._deviceName="",this._routes="",this._dns="",this._rules="",this._rulesSearch="",this._newRule="",this._rulesEditorOpen=!1,this._rulesDraft="",this._rulesEditorTrigger=null,this._shareLAN="",this._shareMode="auto",this._direct=!1,this._upstreamAddr="",this._upstreamTransport="tcp",this._upstreamServerName="",this._upstreamInsecure=!1,this._upstreamPath="",this._upstreamUsername="",this._upstreamPassword="",this._upstreamHasPassword=!1,this._upstreamAdvancedOpen=!1,this._unsubs=[]}connectedCallback(){super.connectedCallback(),this._load(),this._poll=window.setInterval(()=>{m()},5e3),this._unsubs.push(T(()=>{this._load(),this.requestUpdate()}))}disconnectedCallback(){window.clearInterval(this._poll),this._poll=0,this._setRulesBackgroundInert(!1),super.disconnectedCallback();for(const t of this._unsubs)t();this._unsubs=[]}updated(t){t.has("_rulesEditorOpen")&&(this._setRulesBackgroundInert(this._rulesEditorOpen),this._rulesEditorOpen?this.renderRoot.querySelector(".rules-bulk-textarea")?.focus():(this._rulesEditorTrigger?.focus(),this._rulesEditorTrigger=null))}_load(){const t=this.entrypointId,s=window.location.search.includes("edit");if(t==="new"||!t){if(this.mode==="create")return;this.mode="create",this._entrypoint=null,this._latestRequest=null,this._latestRequestFor="",this._resetForm();return}if(this.mode==="edit"&&this._entrypoint?.id===t)return;const r=D().find(d=>d.id===t);r&&(this._entrypoint=r,this._loadLatestRequest(r),s?(this.mode="edit",this._populateForm(r)):(this.mode!=="edit"||this._entrypoint?.id!==t)&&(this.mode="view",this._populateForm(r)))}_loadLatestRequest(t){this.entrypointType!=="tungo"||this._latestRequestFor===t.id||(this._latestRequestFor=t.id,this._latestRequest=null,this._requestBackend.getEntrypointRequests(t.id,1).then(s=>{this._latestRequestFor===t.id&&(this._latestRequest=s.requests?.[0]??null)}).catch(()=>{this._latestRequestFor===t.id&&(this._latestRequest=null)}))}_resetForm(){this._name="",this._endpoint="",this._tunnelId="",this._peer="",this._formId="",this._showTransportDetail=!1,this._protocol="tcp",this._keepalive=!0,this._net="",this._mtu=0,this._deviceName="",this._routes="",this._dns="",this._rules="",this._rulesSearch="",this._newRule="",this._upstreamAddr="",this._upstreamTransport="tcp",this._upstreamServerName="",this._upstreamInsecure=!1,this._upstreamPath="",this._upstreamUsername="",this._upstreamPassword="",this._upstreamHasPassword=!1,this._upstreamAdvancedOpen=!1,this._rulesEditorOpen=!1,this._rulesDraft="",this._rulesEditorTrigger=null,this._shareLAN="",this._shareMode="auto",this._direct=!1}_populateForm(t){this._name=t.name,this._endpoint=t.entrypoint,this._tunnelId=t.id??"",this._peer=t.options?.peer??"",this._formId!==t.id&&(this._formId=t.id??"",this._showTransportDetail=!1),this._protocol=t.options?.protocol==="udp"?"udp":"tcp",this._keepalive=t.options?.keepalive??!0,this._net=t.options?.net??"",this._mtu=t.options?.mtu??0,this._deviceName=t.options?.device_name??"",this._routes=t.options?.routes??"",this._dns=t.options?.dns??"",this._rules=(t.options?.rules??[]).join(`
+`),this._shareLAN=t.options?.share_lan??"",this._shareMode=t.options?.share_mode||"auto",this._direct=t.options?.direct===!0;const s=t.options?.upstream;this._upstreamAddr=s?.addr??"",this._upstreamTransport=s?.transport||"tcp",this._upstreamServerName=s?.server_name??"",this._upstreamInsecure=s?.insecure===!0,this._upstreamPath=s?.path??"",this._upstreamUsername=s?.username??"",this._upstreamHasPassword=s?.has_password===!0,this._upstreamPassword=""}_ruleLines(){return this._rules.split(`
+`).map((t,s)=>({line:s,value:t.trim()})).filter(t=>t.value!=="")}_ruleCountLabel(t=this._rules){const s=t.split(`
+`).map(r=>r.trim()).filter(Boolean).length;return s?e("rulesCount",{n:s}):e("rulesEmptyDirect")}_matchingRules(){const t=this._rulesSearch.trim().toLocaleLowerCase();return t?this._ruleLines().filter(s=>s.value.toLocaleLowerCase().includes(t)).slice(0,50):[]}_removeRule(t){const s=this._rules.split(`
+`);s.splice(t,1),this._rules=s.join(`
+`)}_addRule(){const t=this._newRule.trim();if(!t||this._ruleLines().some(r=>r.value===t)){this._newRule="";return}const s=this._rules.trimEnd();this._rules=s?`${s}
+${t}`:t,this._newRule=""}_openRulesEditor(t){this._rulesEditorTrigger=t.currentTarget,this._rulesDraft=this._rules,this._rulesEditorOpen=!0}_closeRulesEditor(t){t&&(this._rules=this._rulesDraft),this._rulesEditorOpen=!1}_setRulesBackgroundInert(t){this.renderRoot.querySelector("app-scaffold")?.toggleAttribute("inert",t)}_handleRulesEditorKeydown(t){if(t.key==="Escape"){t.preventDefault(),this._closeRulesEditor(!1);return}if(t.key!=="Tab")return;const s=this.renderRoot.querySelector(".rules-editor-panel");if(!s)return;const r=Array.from(s.querySelectorAll('textarea:not([disabled]), input:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])'));if(!r.length)return;const d=s.getRootNode().activeElement,u=r[0],i=r[r.length-1];t.shiftKey&&d===u?(t.preventDefault(),i.focus()):!t.shiftKey&&d===i&&(t.preventDefault(),u.focus())}_renderTransport(t){if(t.status!=="running")return h;const s=L(t.peer_transport);return s?a`
       <div class="info-row">
-        <span class="info-label">${t("p2pTransport")}</span>
+        <span class="info-label">${e("p2pTransport")}</span>
         <span class="info-value text transport-value">
           <span class="peer-badge ${s.tone}" title=${s.hint}>
-            ${d(s.icon)}<span>${s.label}</span>
+            ${p(s.icon)}<span>${s.label}</span>
           </span>
-          ${(e.peer_rtt_live??e.peer_kcp_live)&&(e.peer_rtt_ms??0)>0?i`<span class="peer-rtt" title="${t("peersRTTHint")} · ${e.peer_transport??""}">${e.peer_rtt_ms}ms</span>`:h}
-          <button class="detail-btn" title=${t("p2pTransportDetail")}
-            aria-label=${t("p2pTransportDetail")} aria-expanded=${this._showTransportDetail?"true":"false"}
+          ${(t.peer_rtt_live??t.peer_kcp_live)&&(t.peer_rtt_ms??0)>0?a`<span class="peer-rtt" title="${e("peersRTTHint")} · ${t.peer_transport??""}">${t.peer_rtt_ms}ms</span>`:h}
+          <button class="detail-btn" title=${e("p2pTransportDetail")}
+            aria-label=${e("p2pTransportDetail")} aria-expanded=${this._showTransportDetail?"true":"false"}
             @click=${()=>{this._showTransportDetail=!this._showTransportDetail}}>
-            ${d("info")}
+            ${p("info")}
           </button>
         </span>
       </div>
-      ${this._showTransportDetail?i`
+      ${this._showTransportDetail?a`
           <div class="info-row detail-row">
             <span class="info-label"></span>
             <span class="info-value text detail-text">
-              ${s.lead}${s.why?` · ${s.why}`:` · ${t("p2pTransportHint")}`}
+              ${s.lead}${s.why?` · ${s.why}`:` · ${e("p2pTransportHint")}`}
             </span>
           </div>
           <!-- The round trip behind the inline number, in full. QUIC reports
                only the RTT; the KCP-only retransmit timeout and variance stay
                with a live KCP session so QUIC is not shown a false zero. -->
-          ${(e.peer_rtt_live??e.peer_kcp_live)&&(e.peer_rtt_ms??0)>0?i`
+          ${(t.peer_rtt_live??t.peer_kcp_live)&&(t.peer_rtt_ms??0)>0?a`
               <div class="info-row detail-row">
-                <span class="info-label">${t("peersDiagRTT")}</span>
-                <span class="info-value text detail-text">${e.peer_rtt_ms}ms</span>
+                <span class="info-label">${e("peersDiagRTT")}</span>
+                <span class="info-value text detail-text">${t.peer_rtt_ms}ms</span>
               </div>
             `:h}
-          ${e.peer_kcp_live?i`
+          ${t.peer_kcp_live?a`
               <div class="info-row detail-row">
-                <span class="info-label">${t("peersDiagRTO")}</span>
-                <span class="info-value text detail-text">${e.peer_rto_ms??0}ms</span>
+                <span class="info-label">${e("peersDiagRTO")}</span>
+                <span class="info-value text detail-text">${t.peer_rto_ms??0}ms</span>
               </div>
               <div class="info-row detail-row">
-                <span class="info-label">${t("peersDiagRTTVar")}</span>
-                <span class="info-value text detail-text">${e.peer_rttvar_ms??0}ms</span>
+                <span class="info-label">${e("peersDiagRTTVar")}</span>
+                <span class="info-value text detail-text">${t.peer_rttvar_ms??0}ms</span>
               </div>
             `:h}
         `:h}
-    `:h}_navigate(e){window.history.pushState({},"",e),window.dispatchEvent(new PopStateEvent("popstate"))}_latestEventLine(e){const s=(e??[])[0];if(!s)return t("eventsEntryDesc");const n=s.count||1;return n>1?`${s.message} ×${n}`:s.message}_latestRequestLine(){const e=this._latestRequest;return e?t("requestsEntryLatest",{time:C(Date.parse(e.time)),destination:M(e),route:e.tunneled?t("requestsTunnel"):t("requestsDirect")}):t("requestsEntryDesc")}_hubNoReflow(e){for(const s of e??[]){if(s.message.includes("uplink without downlink"))return!0;if(s.message.includes("downlink recovered"))return!1}return!1}_enterEdit(){this._entrypoint&&(this._populateForm(this._entrypoint),this.mode="edit")}_handleBack(){if(this.mode==="edit"&&this.entrypointId){this.mode="view",this._navigate(`/entrypoint/${this.entrypointType}/${this.entrypointId}`);return}this._navigate("/")}_showSnackbar(e){this._snackbar=e,setTimeout(()=>{this._snackbar="",this.requestUpdate()},2500)}get _usesDevice(){return this.entrypointType==="tun"||this.entrypointType==="tungo"}async _handleSave(){if(!this._name.trim()){this._showSnackbar(t("requiredField"));return}if((this.entrypointType==="p2p"||this._usesDevice)&&!this._peer.trim()){this._showSnackbar(`${t("entrypointPeerKey")}: ${t("requiredField")}`);return}if(this._usesDevice){const e=_(this.entrypointId);if(e){this._showSnackbar(`${t("tunDeviceBusy")}: ${e.name}`);return}if(!await x(this._net.trim(),this._routes.trim(),this._mtu||0,this._dns.trim())){this._showSnackbar(t("vpnNotReady"));return}}this._saving=!0;try{const e={name:this._name.trim(),type:this.entrypointType,endpoint:this._usesDevice?"":this._endpoint.trim(),id:this._tunnelId.trim()||void 0,peer:this._peer.trim()||void 0,protocol:this.entrypointType==="p2p"?this._protocol:void 0,keepalive:this.entrypointType==="p2p"&&this._protocol==="udp"?this._keepalive:void 0,net:this._usesDevice&&this._net.trim()||void 0,mtu:this._usesDevice&&this._mtu||void 0,device_name:this._usesDevice&&this._deviceName.trim()||void 0,routes:this._usesDevice&&this._routes.trim()||void 0,dns:this._usesDevice&&this._dns.trim()||void 0,share_lan:this.entrypointType==="tun"&&this._shareLAN.trim()||void 0,share_mode:this.entrypointType==="tun"&&this._shareMode||void 0,direct:this.entrypointType==="tun"?this._direct:void 0,rules:this.entrypointType==="tungo"?this._rules.split(`
-`).map(s=>s.trim()).filter(Boolean):void 0};this.mode==="create"?(await b(()=>import("./index-DP0Rtag7.js").then(s=>s.I),__vite__mapDeps([0,1])).then(s=>s.create(e)),this._showSnackbar(t("saved")),this._navigate("/")):(await b(()=>import("./index-DP0Rtag7.js").then(s=>s.I),__vite__mapDeps([0,1])).then(s=>s.update(this.entrypointId,e)),this._showSnackbar(t("saved")),this.mode="view",await f())}catch(e){const s=e instanceof Error?e.message:"";this._showSnackbar(`${t("saveFailed")}${s?": "+s:""}`)}this._saving=!1}async _handleDelete(){this._showDeleteDialog=!1;try{await R(this.entrypointId),this._showSnackbar(t("deleted")),this._navigate("/")}catch{this._showSnackbar(t("deleteFailed"))}}async _handleStart(){if(this._usesDevice){const e=_(this.entrypointId);if(e){this._showSnackbar(`${t("tunDeviceBusy")}: ${e.name}`);return}const s=this._entrypoint?.options;if(!await x(s?.net??"",s?.routes??"",s?.mtu??0,s?.dns??"")){this._showSnackbar(t("vpnNotReady"));return}}try{await S(this.entrypointId),this._showSnackbar(t("started"))}catch(e){const s=e instanceof Error?e.message:"";this._showSnackbar(`${t("startFailed")}${s?": "+s:""}`)}}async _handleStop(){try{await E(this.entrypointId),this._showSnackbar(t("stopped"))}catch{this._showSnackbar(t("stopFailed"))}}async _handleCopy(e){await F(e),this._showSnackbar(t("copiedToClipboard"))}_handleResetStats(e){this._resetKind=e,this._showResetDialog=!0}async _doResetStats(){this._showResetDialog=!1;try{await I(this.entrypointId,this._resetKind),this._entrypoint&&z(this.entrypointId,this._entrypoint.stats),this._showSnackbar(t("saved"))}catch{this._showSnackbar(t("saveFailed"))}}_cycleOption(e,s){const n=s.indexOf(e);return s[(n+1)%s.length]}_shareModeLabel(e){switch(e){case"kernel":return t("shareModeKernel");case"userspace":return t("shareModeUserspace");default:return t("shareModeAuto")}}render(){const e=this._entrypoint,s=e?e.stats:null,n=e?.options?.peer??"",p=e?.options?.rules??[],c=this._matchingRules();return i`
+    `:h}_navigate(t){window.history.pushState({},"",t),window.dispatchEvent(new PopStateEvent("popstate"))}_latestEventLine(t){const s=(t??[])[0];if(!s)return e("eventsEntryDesc");const r=s.count||1;return r>1?`${s.message} ×${r}`:s.message}_latestRequestLine(){const t=this._latestRequest;return t?e("requestsEntryLatest",{time:z(Date.parse(t.time)),destination:F(t),route:t.tunneled?e("requestsTunnel"):e("requestsDirect")}):e("requestsEntryDesc")}_hubNoReflow(t){for(const s of t??[]){if(s.message.includes("uplink without downlink"))return!0;if(s.message.includes("downlink recovered"))return!1}return!1}_enterEdit(){this._entrypoint&&(this._populateForm(this._entrypoint),this.mode="edit")}_handleBack(){if(this.mode==="edit"&&this.entrypointId){this.mode="view",this._navigate(`/entrypoint/${this.entrypointType}/${this.entrypointId}`);return}this._navigate("/")}_showSnackbar(t){this._snackbar=t,setTimeout(()=>{this._snackbar="",this.requestUpdate()},2500)}get _usesDevice(){return this.entrypointType==="tun"||this.entrypointType==="tungo"}async _handleSave(){if(!this._name.trim()){this._showSnackbar(e("requiredField"));return}if(!(this.entrypointType==="tungo"&&!this._peer.trim()&&!!this._upstreamAddr.trim())&&(this.entrypointType==="p2p"||this._usesDevice)&&!this._peer.trim()){this._showSnackbar(`${e("entrypointPeerKey")}: ${e("requiredField")}`);return}if(this.entrypointType==="tungo"&&!this._peer.trim()&&!this._upstreamAddr.trim()){this._showSnackbar(e("upstreamOrPeerRequired"));return}if(this._peer.trim()&&this.entrypointType==="tungo"&&(this._upstreamAddr.trim()||this._upstreamTransport!=="tcp")){this._showSnackbar(e("upstreamP2PFixed"));return}if(this._usesDevice){const s=y(this.entrypointId);if(s){this._showSnackbar(`${e("tunDeviceBusy")}: ${s.name}`);return}if(!await $(this._net.trim(),this._routes.trim(),this._mtu||0,this._dns.trim())){this._showSnackbar(e("vpnNotReady"));return}}this._saving=!0;try{const s={name:this._name.trim(),type:this.entrypointType,endpoint:this._usesDevice?"":this._endpoint.trim(),id:this._tunnelId.trim()||void 0,peer:this._peer.trim()||void 0,protocol:this.entrypointType==="p2p"?this._protocol:void 0,keepalive:this.entrypointType==="p2p"&&this._protocol==="udp"?this._keepalive:void 0,net:this._usesDevice&&this._net.trim()||void 0,mtu:this._usesDevice&&this._mtu||void 0,device_name:this._usesDevice&&this._deviceName.trim()||void 0,routes:this._usesDevice&&this._routes.trim()||void 0,dns:this._usesDevice&&this._dns.trim()||void 0,share_lan:this.entrypointType==="tun"&&this._shareLAN.trim()||void 0,share_mode:this.entrypointType==="tun"&&this._shareMode||void 0,direct:this.entrypointType==="tun"?this._direct:void 0,rules:this.entrypointType==="tungo"?this._rules.split(`
+`).map(r=>r.trim()).filter(Boolean):void 0,upstream:this.entrypointType==="tungo"&&!this._peer.trim()&&this._upstreamAddr.trim()?{addr:this._upstreamAddr.trim(),transport:this._upstreamTransport||"tcp",server_name:this._upstreamServerName.trim()||void 0,insecure:this._upstreamInsecure||void 0,path:this._upstreamPath.trim()||void 0,username:this._upstreamUsername.trim()||void 0,password:this._upstreamPassword?this._upstreamPassword:void 0}:void 0};this.mode==="create"?(await f(()=>import("./index-DR_Dc6Ns.js").then(r=>r.I),__vite__mapDeps([0,1])).then(r=>r.create(s)),this._showSnackbar(e("saved")),this._navigate("/")):(await f(()=>import("./index-DR_Dc6Ns.js").then(r=>r.I),__vite__mapDeps([0,1])).then(r=>r.update(this.entrypointId,s)),this._showSnackbar(e("saved")),this.mode="view",await m())}catch(s){const r=s instanceof Error?s.message:"";this._showSnackbar(`${e("saveFailed")}${r?": "+r:""}`)}this._saving=!1}async _handleDelete(){this._showDeleteDialog=!1;try{await R(this.entrypointId),this._showSnackbar(e("deleted")),this._navigate("/")}catch{this._showSnackbar(e("deleteFailed"))}}async _handleStart(){if(this._usesDevice){const t=y(this.entrypointId);if(t){this._showSnackbar(`${e("tunDeviceBusy")}: ${t.name}`);return}const s=this._entrypoint?.options;if(!await $(s?.net??"",s?.routes??"",s?.mtu??0,s?.dns??"")){this._showSnackbar(e("vpnNotReady"));return}}try{await S(this.entrypointId),this._showSnackbar(e("started"))}catch(t){const s=t instanceof Error?t.message:"";this._showSnackbar(`${e("startFailed")}${s?": "+s:""}`)}}async _handleStop(){try{await P(this.entrypointId),this._showSnackbar(e("stopped"))}catch{this._showSnackbar(e("stopFailed"))}}async _handleCopy(t){await O(t),this._showSnackbar(e("copiedToClipboard"))}_handleResetStats(t){this._resetKind=t,this._showResetDialog=!0}async _doResetStats(){this._showResetDialog=!1;try{await A(this.entrypointId,this._resetKind),this._entrypoint&&E(this.entrypointId,this._entrypoint.stats),this._showSnackbar(e("saved"))}catch{this._showSnackbar(e("saveFailed"))}}_cycleOption(t,s){const r=s.indexOf(t);return s[(r+1)%s.length]}_shareModeLabel(t){switch(t){case"kernel":return e("shareModeKernel");case"userspace":return e("shareModeUserspace");default:return e("shareModeAuto")}}render(){const t=this._entrypoint,s=t?t.stats:null,r=t?.options?.peer??"",d=t?.options?.rules??[],u=this._matchingRules();return a`
       <app-scaffold>
         <div slot="appBar" style="display:flex;align-items:center;gap:8px;">
           <button class="back-btn" @click=${()=>this._handleBack()}>
-            ${d("chevron-left")}
+            ${p("chevron-left")}
           </button>
-          <span class="page-title">${d(N(this.entrypointType))}</span>
+          <span class="page-title">${p(C(this.entrypointType))}</span>
 
-          ${this.mode==="view"&&e?i`
-              ${e.status==="running"?i`<button class="pill-btn danger appbar-action" @click=${()=>this._handleStop()}>
-                  ■ ${t("btnStop")}
-                </button>`:i`<button class="pill-btn primary appbar-action" @click=${()=>this._handleStart()}>
-                  ▶ ${t("btnStart")}
+          ${this.mode==="view"&&t?a`
+              ${t.status==="running"?a`<button class="pill-btn danger appbar-action" @click=${()=>this._handleStop()}>
+                  ■ ${e("btnStop")}
+                </button>`:a`<button class="pill-btn primary appbar-action" @click=${()=>this._handleStart()}>
+                  ▶ ${e("btnStart")}
                 </button>`}
-            `:i`
+            `:a`
               <button class="pill-btn primary appbar-action" ?disabled=${this._saving} @click=${()=>this._handleSave()}>
-                ${d("check")} ${t("btnSave")}
+                ${p("check")} ${e("btnSave")}
               </button>
             `}
         </div>
 
         <!-- ── VIEW MODE ───────────────────────────────────────────── -->
-        ${this.mode==="view"&&e?i`
-            <div class="status-banner ${e.status}">
+        ${this.mode==="view"&&t?a`
+            <div class="status-banner ${t.status}">
               <span class="status-dot-mini"></span>
-              ${e.status==="running"?t("statusRunning"):e.status==="error"?t("statusError"):t("statusStopped")}
-              ${e.error?i` — ${e.error}`:""}
+              ${t.status==="running"?e("statusRunning"):t.status==="error"?e("statusError"):e("statusStopped")}
+              ${t.error?a` — ${t.error}`:""}
               <span class="status-spacer"></span>
             </div>
             <!-- Running yet one-way: uplink without downlink, still on. The
                  events derive it (see _hubNoReflow), so the banner survives
                  the instantaneous rates flickering and clears on recovery. -->
-            ${this.entrypointType==="tun"&&e.status==="running"&&this._hubNoReflow(e.events)?i`
+            ${this.entrypointType==="tun"&&t.status==="running"&&this._hubNoReflow(t.events)?a`
                 <div class="status-banner degraded" @click=${()=>this._navigate(`/entrypoint/${this.entrypointType}/${this.entrypointId}/events`)}>
                   <span class="status-dot-mini"></span>
                   <div style="flex:1;">
-                    <div>${t("hubNoReflowTitle")}</div>
-                    <div class="degraded-hint">${t("hubNoReflowHint")}</div>
+                    <div>${e("hubNoReflowTitle")}</div>
+                    <div class="degraded-hint">${e("hubNoReflowHint")}</div>
                   </div>
                   <span style="color:var(--text-muted);">&rarr;</span>
                 </div>
               `:h}
-            ${this.entrypointType==="tun"&&e.status==="running"&&e.peer_transport==="server-unreachable"?i`
+            ${this.entrypointType==="tun"&&t.status==="running"&&t.peer_transport==="server-unreachable"?a`
                 <div class="status-banner degraded">
                   <span class="status-dot-mini"></span>
                   <div style="flex:1;">
-                    <div>${t("serverUnreachableTitle")}</div>
-                    <div class="degraded-hint">${t("serverUnreachableHint")}</div>
+                    <div>${e("serverUnreachableTitle")}</div>
+                    <div class="degraded-hint">${e("serverUnreachableHint")}</div>
                   </div>
                 </div>
               `:h}
@@ -103,150 +103,156 @@ ${e}`:e,this._newRule=""}_openRulesEditor(e){this._rulesEditorTrigger=e.currentT
             <div class="section">
               <div class="card">
                 <div class="info-row">
-                  <span class="info-label">${t("fieldName")}</span>
-                  <span class="info-value text">${e.name}</span>
+                  <span class="info-label">${e("fieldName")}</span>
+                  <span class="info-value text">${t.name}</span>
                 </div>
                 <div class="info-row">
-                  <span class="info-label">${t("fieldCreated")}</span>
-                  <span class="info-value text">${A(e.created_at)}</span>
+                  <span class="info-label">${e("fieldCreated")}</span>
+                  <span class="info-value text">${q(t.created_at)}</span>
                 </div>
-                ${this.entrypointType==="p2p"||this._usesDevice?"":i`
+                ${this.entrypointType==="p2p"||this._usesDevice?"":a`
                 <div class="info-row">
-                  <span class="info-label">${t("fieldTunnelId")}</span>
-                  <span class="info-value uuid">${e.id??"—"}</span>
-                  ${e.id?i`<button class="copy-btn-mini" @click=${()=>this._handleCopy(e.id)}>
-                      ${d("copy")}
+                  <span class="info-label">${e("fieldTunnelId")}</span>
+                  <span class="info-value uuid">${t.id??"—"}</span>
+                  ${t.id?a`<button class="copy-btn-mini" @click=${()=>this._handleCopy(t.id)}>
+                      ${p("copy")}
                     </button>`:""}
                 </div>`}
                 <div class="info-row">
-                  <span class="info-label">${this._usesDevice?t("fieldNet"):t("fieldBindAddress")}</span>
-                  <span class="info-value">${e.entrypoint}</span>
+                  <span class="info-label">${this._usesDevice?e("fieldNet"):e("fieldBindAddress")}</span>
+                  <span class="info-value">${t.entrypoint}</span>
                 </div>
-                ${this._usesDevice?i`
-                    ${e.options?.mtu?i`<div class="info-row"><span class="info-label">${t("fieldMTU")}</span><span class="info-value text">${e.options.mtu}</span></div>`:""}
-                    ${e.options?.device_name?i`<div class="info-row"><span class="info-label">${t("fieldDeviceName")}</span><span class="info-value text">${e.options.device_name}</span></div>`:""}
+                ${this._usesDevice?a`
+                    ${t.options?.mtu?a`<div class="info-row"><span class="info-label">${e("fieldMTU")}</span><span class="info-value text">${t.options.mtu}</span></div>`:""}
+                    ${t.options?.device_name?a`<div class="info-row"><span class="info-label">${e("fieldDeviceName")}</span><span class="info-value text">${t.options.device_name}</span></div>`:""}
                     <!-- What this spoke asked to share, and what its hub
                          actually approved: the two are not the same value, and
                          only the second reaches the hub's peers. A hub that
                          approved nothing has no routes row at all. A tungo split
                          shares nothing at all, so neither row is its business. -->
-                    ${this.entrypointType==="tun"&&e.options?.share_lan?i`<div class="info-row"><span class="info-label">${t("fieldShareLAN")}</span><span class="info-value text">${e.options.share_lan}</span></div>`:""}
-                    ${this.entrypointType==="tun"?i`
+                    ${this.entrypointType==="tun"&&t.options?.share_lan?a`<div class="info-row"><span class="info-label">${e("fieldShareLAN")}</span><span class="info-value text">${t.options.share_lan}</span></div>`:""}
+                    ${this.entrypointType==="tun"?a`
                     <div class="info-row">
-                      <span class="info-label">${t("fieldDirect")}</span>
-                      <span class="info-value text">${e.options?.direct?t("directOn"):t("directOff")}</span>
+                      <span class="info-label">${e("fieldDirect")}</span>
+                      <span class="info-value text">${t.options?.direct?e("directOn"):e("directOff")}</span>
                     </div>
-                    ${e.lan_routes?.length?i`<div class="info-row"><span class="info-label">${t("fieldLANRoutes")}</span><span class="info-value text">${e.lan_routes.join(", ")}</span></div>`:""}`:""}
-                    ${e.options?.routes?i`<div class="info-row"><span class="info-label">${t("fieldRoutes")}</span><span class="info-value text">${e.options.routes}</span></div>`:""}
-                    ${e.options?.dns?i`<div class="info-row"><span class="info-label">${t("fieldDNS")}</span><span class="info-value text">${e.options.dns}</span></div>`:""}
+                    ${t.lan_routes?.length?a`<div class="info-row"><span class="info-label">${e("fieldLANRoutes")}</span><span class="info-value text">${t.lan_routes.join(", ")}</span></div>`:""}`:""}
+                    ${t.options?.routes?a`<div class="info-row"><span class="info-label">${e("fieldRoutes")}</span><span class="info-value text">${t.options.routes}</span></div>`:""}
+                    ${t.options?.dns?a`<div class="info-row"><span class="info-label">${e("fieldDNS")}</span><span class="info-value text">${t.options.dns}</span></div>`:""}
+                    <!-- A split without a peer exits through this relay server.
+                         The password is never shown; nothing to show for it. -->
+                    ${this.entrypointType==="tungo"&&!r&&t.options?.upstream?.addr?a`<div class="info-row">
+                          <span class="info-label">${e("fieldUpstreamAddr")}</span>
+                          <span class="info-value text">${t.options.upstream.addr} · ${(t.options.upstream.transport||"tcp").toUpperCase()}</span>
+                        </div>`:""}
                     <!-- The split itself. An empty list is a working split
                          (everything direct), so it is shown rather than
                          hidden as "not configured". -->
-                    ${this.entrypointType==="tungo"?i`
+                    ${this.entrypointType==="tungo"?a`
                         <div class="info-row">
-                          <span class="info-label">${t("fieldRules")}</span>
+                          <span class="info-label">${e("fieldRules")}</span>
                           <span class="info-value text">
-                            ${p.length===0?t("rulesEmptyDirect"):p.length<=8?p.join(", "):t("rulesCount",{n:p.length})}
+                            ${d.length===0?e("rulesEmptyDirect"):d.length<=8?d.join(", "):e("rulesCount",{n:d.length})}
                           </span>
                         </div>
-                        ${p.length>8?i`
+                        ${d.length>8?a`
                             <details class="rules-disclosure">
                               <summary>
-                                <span class="rules-show">${t("rulesShowAll",{n:p.length})}</span>
-                                <span class="rules-hide">${t("rulesHideAll",{n:p.length})}</span>
+                                <span class="rules-show">${e("rulesShowAll",{n:d.length})}</span>
+                                <span class="rules-hide">${e("rulesHideAll",{n:d.length})}</span>
                               </summary>
-                              <pre class="rules-pre" role="region" tabindex="0" aria-label=${t("fieldRules")}>${p.join(`
+                              <pre class="rules-pre" role="region" tabindex="0" aria-label=${e("fieldRules")}>${d.join(`
 `)}</pre>
                             </details>
                           `:h}
                       `:""}
                     <div class="info-row">
-                      <span class="info-label">${t("entrypointPeerKey")}</span>
-                      <span class="info-value ${this._showPeer?"":"masked"}">${this._showPeer?n:m(n)}</span>
-                      ${n?i`<button class="copy-btn-mini" @click=${()=>this._handleCopy(n)}>
-                          ${d("copy")}
+                      <span class="info-label">${e("entrypointPeerKey")}</span>
+                      <span class="info-value ${this._showPeer?"":"masked"}">${this._showPeer?r:b(r)}</span>
+                      ${r?a`<button class="copy-btn-mini" @click=${()=>this._handleCopy(r)}>
+                          ${p("copy")}
                         </button>
-                        <button class="copy-btn-mini" title="${this._showPeer?t("hideKey"):t("revealKey")}"
+                        <button class="copy-btn-mini" title="${this._showPeer?e("hideKey"):e("revealKey")}"
                           @click=${()=>{this._showPeer=!this._showPeer}}>
-                          ${d(this._showPeer?"eye-off":"eye")}
+                          ${p(this._showPeer?"eye-off":"eye")}
                         </button>`:""}
                     </div>
-                    ${this._renderTransport(e)}
-                    <div class="p2p-hint">${this.entrypointType==="tun"?t("tunPeerHint"):t("tungoPeerHint")}</div>
-                  `:this.entrypointType==="p2p"?i`
+                    ${this._renderTransport(t)}
+                    <div class="p2p-hint">${this.entrypointType==="tun"?e("tunPeerHint"):e("tungoPeerHint")}</div>
+                  `:this.entrypointType==="p2p"?a`
                     <div class="info-row">
-                      <span class="info-label">${t("entrypointPeerKey")}</span>
-                      <span class="info-value ${this._showPeer?"":"masked"}">${this._showPeer?n:m(n)}</span>
-                      ${n?i`<button class="copy-btn-mini" @click=${()=>this._handleCopy(n)}>
-                          ${d("copy")}
+                      <span class="info-label">${e("entrypointPeerKey")}</span>
+                      <span class="info-value ${this._showPeer?"":"masked"}">${this._showPeer?r:b(r)}</span>
+                      ${r?a`<button class="copy-btn-mini" @click=${()=>this._handleCopy(r)}>
+                          ${p("copy")}
                         </button>
-                        <button class="copy-btn-mini" title="${this._showPeer?t("hideKey"):t("revealKey")}"
+                        <button class="copy-btn-mini" title="${this._showPeer?e("hideKey"):e("revealKey")}"
                           @click=${()=>{this._showPeer=!this._showPeer}}>
-                          ${d(this._showPeer?"eye-off":"eye")}
+                          ${p(this._showPeer?"eye-off":"eye")}
                         </button>`:""}
                     </div>
-                    ${this._renderTransport(e)}
+                    ${this._renderTransport(t)}
                     <div class="info-row">
-                      <span class="info-label">${t("fieldProtocol")}</span>
+                      <span class="info-label">${e("fieldProtocol")}</span>
                       <span class="info-value text">
-                        ${(e.options?.protocol==="udp"?"udp":"tcp").toUpperCase()}
+                        ${(t.options?.protocol==="udp"?"udp":"tcp").toUpperCase()}
                       </span>
                     </div>
-                    <div class="p2p-hint">${t("p2pEntryHint")}</div>
+                    <div class="p2p-hint">${e("p2pEntryHint")}</div>
                   `:""}
               </div>
 
               <!-- Stats grid -->
-              ${s?i`
+              ${s?a`
                   <div class="stats-grid">
                     <div class="stat-box">
-                      <div class="stat-label">${t("statTotalConns")} <span class="stat-reset-mini" @click=${()=>this._handleResetStats("conns")} title="${t("btnResetStats")}">${d("rotate-cw")}</span></div>
+                      <div class="stat-label">${e("statTotalConns")} <span class="stat-reset-mini" @click=${()=>this._handleResetStats("conns")} title="${e("btnResetStats")}">${p("rotate-cw")}</span></div>
                       <div class="stat-value">${v(s.total_conns)}</div>
                       <div class="stat-rate">${v(s.current_conns)} active · ${s.request_rate.toFixed(2)} conns/s</div>
                     </div>
                     <div class="stat-box">
-                      <div class="stat-label">${t("statTotalErrors")} <span class="stat-reset-mini" @click=${()=>this._handleResetStats("errors")} title="${t("btnResetStats")}">${d("rotate-cw")}</span></div>
+                      <div class="stat-label">${e("statTotalErrors")} <span class="stat-reset-mini" @click=${()=>this._handleResetStats("errors")} title="${e("btnResetStats")}">${p("rotate-cw")}</span></div>
                       <div class="stat-value">${v(s.total_errs)}</div>
                     </div>
                     <div class="stat-box">
-                      <div class="stat-label">${t("p2pColDown")} <span class="stat-reset-mini" @click=${()=>this._handleResetStats("output")} title="${t("btnResetOutput")}">${d("rotate-cw")}</span></div>
-                      <div class="stat-value">${g(s.output_bytes)}</div>
-                      <div class="stat-rate">${y(s.output_rate_bytes)}</div>
+                      <div class="stat-label">${e("p2pColDown")} <span class="stat-reset-mini" @click=${()=>this._handleResetStats("output")} title="${e("btnResetOutput")}">${p("rotate-cw")}</span></div>
+                      <div class="stat-value">${_(s.output_bytes)}</div>
+                      <div class="stat-rate">${g(s.output_rate_bytes)}</div>
                     </div>
                     <div class="stat-box">
-                      <div class="stat-label">${t("p2pColUp")} <span class="stat-reset-mini" @click=${()=>this._handleResetStats("input")} title="${t("btnResetInput")}">${d("rotate-cw")}</span></div>
-                      <div class="stat-value">${g(s.input_bytes)}</div>
-                      <div class="stat-rate">${y(s.input_rate_bytes)}</div>
+                      <div class="stat-label">${e("p2pColUp")} <span class="stat-reset-mini" @click=${()=>this._handleResetStats("input")} title="${e("btnResetInput")}">${p("rotate-cw")}</span></div>
+                      <div class="stat-value">${_(s.input_bytes)}</div>
+                      <div class="stat-rate">${g(s.input_rate_bytes)}</div>
                     </div>
                   </div>
                 `:""}
             </div>
 
-            ${this.mode==="view"&&e&&this.entrypointType==="tungo"?i`
+            ${this.mode==="view"&&t&&this.entrypointType==="tungo"?a`
                 <div class="section">
                   <a class="entry-card requests-entry"
                     href=${`/entrypoint/${this.entrypointType}/${this.entrypointId}/requests`}
-                    @click=${a=>{a.preventDefault(),this._navigate(`/entrypoint/${this.entrypointType}/${this.entrypointId}/requests`)}}>
-                    <span class="entry-icon" aria-hidden="true">${d("branch")}</span>
+                    @click=${i=>{i.preventDefault(),this._navigate(`/entrypoint/${this.entrypointType}/${this.entrypointId}/requests`)}}>
+                    <span class="entry-icon" aria-hidden="true">${p("branch")}</span>
                     <span class="entry-copy">
-                      <span class="entry-title">${t("requestsEntryTitle")}</span>
+                      <span class="entry-title">${e("requestsEntryTitle")}</span>
                       <span class="entry-desc">${this._latestRequestLine()}</span>
                     </span>
-                    <span class="entry-chevron" aria-hidden="true">${d("chevron-right")}</span>
+                    <span class="entry-chevron" aria-hidden="true">${p("chevron-right")}</span>
                   </a>
                 </div>
               `:h}
 
-            ${this.mode==="view"&&this._entrypoint&&this.entrypointType==="tun"?i`
+            ${this.mode==="view"&&this._entrypoint&&this.entrypointType==="tun"?a`
                 <div class="section">
                   <div class="card" style="padding:0;">
                     <div style="display:flex;align-items:center;gap:12px;padding:14px 16px;cursor:pointer;"
                       @click=${()=>this._navigate(`/entrypoint/${this.entrypointType}/${this.entrypointId}/peers`)}>
-                      <span style="color:var(--accent);">${d("users")}</span>
+                      <span style="color:var(--accent);">${p("users")}</span>
                       <div style="flex:1;">
-                        <div style="font-size:var(--font-sm);font-weight:600;">${t("entrypointPeersTitle")}</div>
+                        <div style="font-size:var(--font-sm);font-weight:600;">${e("entrypointPeersTitle")}</div>
                         <div style="font-size:var(--font-sm);color:var(--text-muted);">
-                          ${this._entrypoint.options?.blocked_peers?.length?t("entrypointPeersBlockedCount",{n:this._entrypoint.options.blocked_peers.length}):t("entrypointPeersDesc")}
+                          ${this._entrypoint.options?.blocked_peers?.length?e("entrypointPeersBlockedCount",{n:this._entrypoint.options.blocked_peers.length}):e("entrypointPeersDesc")}
                         </div>
                       </div>
                       <span style="color:var(--text-muted);">&rarr;</span>
@@ -255,62 +261,62 @@ ${e}`:e,this._newRule=""}_openRulesEditor(e){this._rulesEditorTrigger=e.currentT
                 </div>
               `:h}
 
-            ${this.mode==="view"&&this._entrypoint?i`
+            ${this.mode==="view"&&this._entrypoint?a`
                 <div class="section">
                   <a class="entry-card"
                     href=${`/entrypoint/${this.entrypointType}/${this.entrypointId}/events`}
-                    @click=${a=>{a.preventDefault(),this._navigate(`/entrypoint/${this.entrypointType}/${this.entrypointId}/events`)}}>
-                    <span class="entry-icon" aria-hidden="true">${d("activity")}</span>
+                    @click=${i=>{i.preventDefault(),this._navigate(`/entrypoint/${this.entrypointType}/${this.entrypointId}/events`)}}>
+                    <span class="entry-icon" aria-hidden="true">${p("activity")}</span>
                     <span class="entry-copy">
-                      <span class="entry-title">${t("eventsEntryTitle")}</span>
+                      <span class="entry-title">${e("eventsEntryTitle")}</span>
                       <span class="entry-desc">${this._latestEventLine(this._entrypoint.events)}</span>
                     </span>
-                    <span class="entry-chevron" aria-hidden="true">${d("chevron-right")}</span>
+                    <span class="entry-chevron" aria-hidden="true">${p("chevron-right")}</span>
                   </a>
                 </div>
               `:h}
 
             <div class="section">
               <button class="btn-edit-bottom" @click=${()=>this._enterEdit()}>
-                ${d("edit")} ${t("btnEdit")}
+                ${p("edit")} ${e("btnEdit")}
               </button>
             </div>
           `:""}
 
         <!-- ── EDIT / CREATE MODE ──────────────────────────────────── -->
-        ${this.mode!=="view"?i`
+        ${this.mode!=="view"?a`
             <div class="section">
               <div class="card" style="padding:16px;">
                 <!-- What a device entrypoint is and what it needs, before the
                      fields it implies: the device is the one thing here that can
                      make the save fail. -->
-                ${this._usesDevice?i`
-                    <div class="p2p-hint warn">${t("tunPrivilegeHint")}</div>
-                    <div class="p2p-hint">${this.entrypointType==="tun"?t("tunPeerHint"):t("tungoPeerHint")}</div>
+                ${this._usesDevice?a`
+                    <div class="p2p-hint warn">${e("tunPrivilegeHint")}</div>
+                    <div class="p2p-hint">${this.entrypointType==="tun"?e("tunPeerHint"):e("tungoPeerHint")}</div>
                   `:""}
 
                 <!-- A p2p or device entrypoint has no tunnel id to route by. -->
-                ${this.entrypointType==="p2p"||this._usesDevice?"":i`
+                ${this.entrypointType==="p2p"||this._usesDevice?"":a`
                 <div class="form-group">
-                  <label class="form-label">${t("fieldTunnelId")}</label>
+                  <label class="form-label">${e("fieldTunnelId")}</label>
                   <input class="form-input"
                     ?readonly=${this.mode==="edit"}
                     .value=${this._tunnelId}
-                    placeholder="${t("tunnelIdPlaceholder")}"
-                    @input=${a=>{this._tunnelId=a.target.value}}>
+                    placeholder="${e("tunnelIdPlaceholder")}"
+                    @input=${i=>{this._tunnelId=i.target.value}}>
                 </div>`}
 
                 <div class="form-group">
-                  <label class="form-label">${t("fieldName")}</label>
-                  <input class="form-input" .value=${this._name} placeholder="${t("entrypointNamePlaceholder")}"
-                    @input=${a=>{this._name=a.target.value}}>
+                  <label class="form-label">${e("fieldName")}</label>
+                  <input class="form-input" .value=${this._name} placeholder="${e("entrypointNamePlaceholder")}"
+                    @input=${i=>{this._name=i.target.value}}>
                 </div>
 
-                ${this._usesDevice?i`
+                ${this._usesDevice?a`
                     <div class="form-group">
-                      <label class="form-label">${t("fieldNet")}</label>
+                      <label class="form-label">${e("fieldNet")}</label>
                       <input class="form-input" .value=${this._net} placeholder="10.10.0.2/24"
-                        @input=${a=>{this._net=a.target.value}}>
+                        @input=${i=>{this._net=i.target.value}}>
                       <!-- What makes the two ends agree. The hub's assignment
                            lives on the hub's own peers page, which this page has
                            no view of — it knows only the net being typed here and
@@ -318,33 +324,93 @@ ${e}`:e,this._newRule=""}_openRulesEditor(e){this._rulesEditorTrigger=e.currentT
                            restating a subnet it cannot know. A tungo split's
                            address is not assigned by anyone: its peer is a p2p
                            tunnel, not a tun hub. -->
-                      ${this.entrypointType==="tun"?i`<div class="p2p-hint">${t("tunNetMatchesHub")}</div>`:""}
+                      ${this.entrypointType==="tun"?a`<div class="p2p-hint">${e("tunNetMatchesHub")}</div>`:""}
                     </div>
                     <!-- The hub this device dials. It belongs with the device
                          address above, not at the bottom of the form: the two
                          together are "which side of the tunnel is this node".
-                         Required — a device entrypoint with no peer has nobody to
-                         reach, and the host refuses to start it. -->
+                         Required for tun and p2p — a device entrypoint with no
+                         peer has nobody to reach. A tungo split may instead dial
+                         a relay server directly, so for it this is one of two
+                         exits. -->
                     <div class="form-group">
                       <label class="form-label">
-                        ${t("entrypointPeerKey")}<span class="required-mark" title="${t("requiredField")}">*</span>
+                        ${e("entrypointPeerKey")}${this.entrypointType==="tungo"?"":a`<span class="required-mark" title="${e("requiredField")}">*</span>`}
                       </label>
-                      <input class="form-input" .value=${this._peer} placeholder="${t("peersKeyPlaceholder")}"
-                        @input=${a=>{this._peer=a.target.value}}>
+                      <input class="form-input" .value=${this._peer} placeholder="${e("peersKeyPlaceholder")}"
+                        @input=${i=>{this._peer=i.target.value}}>
+                      ${this.entrypointType==="tungo"&&!this._peer.trim()?a`<div class="p2p-hint">${e("upstreamOrPeerHint")}</div>`:""}
+                    </div>
+                    <!-- The split's other exit: a relay server dialled directly.
+                         Shown only when no peer is typed — with a peer the exit
+                         is the peer's tunnel, fixed to relay over tcp. -->
+                    ${this.entrypointType==="tungo"&&!this._peer.trim()?a`
+                    <div class="form-group">
+                      <label class="form-label">${e("fieldUpstreamAddr")}</label>
+                      <input class="form-input" .value=${this._upstreamAddr} placeholder="${e("upstreamAddrPlaceholder")}"
+                        @input=${i=>{this._upstreamAddr=i.target.value}}>
+                      <div class="p2p-hint">${e("upstreamHint")}</div>
                     </div>
                     <div class="form-group">
-                      <label class="form-label">${t("fieldMTU")}</label>
+                      <label class="form-label">${e("fieldUpstreamTransport")}</label>
+                      <select class="form-input" .value=${this._upstreamTransport}
+                        @change=${i=>{this._upstreamTransport=i.target.value}}>
+                        ${["tcp","tls","ws","wss"].map(i=>a`
+                          <option value=${i} ?selected=${this._upstreamTransport===i}>${i}</option>
+                        `)}
+                      </select>
+                    </div>
+                    <details class="rules-disclosure" ?open=${this._upstreamAdvancedOpen}
+                      @toggle=${i=>{this._upstreamAdvancedOpen=i.target.open}}>
+                      <summary>
+                        <span class="rules-show">${e("upstreamAdvanced")}</span>
+                        <span class="rules-hide">${e("upstreamAdvanced")}</span>
+                      </summary>
+                      <div class="form-group">
+                        <label class="form-label">${e("fieldUpstreamServerName")}</label>
+                        <input class="form-input" .value=${this._upstreamServerName} placeholder="${e("upstreamServerNamePlaceholder")}"
+                          @input=${i=>{this._upstreamServerName=i.target.value}}>
+                      </div>
+                      ${this._upstreamTransport==="ws"||this._upstreamTransport==="wss"?a`
+                      <div class="form-group">
+                        <label class="form-label">${e("fieldUpstreamPath")}</label>
+                        <input class="form-input" .value=${this._upstreamPath} placeholder="/ws"
+                          @input=${i=>{this._upstreamPath=i.target.value}}>
+                      </div>`:""}
+                      ${this._upstreamTransport==="tls"||this._upstreamTransport==="wss"?a`
+                      <div class="switch-row">
+                        <span class="switch-label">${e("fieldUpstreamInsecure")}</span>
+                        <div class="switch ${this._upstreamInsecure?"on":""}"
+                          @click=${()=>{this._upstreamInsecure=!this._upstreamInsecure}}>
+                          <div class="switch-knob"></div>
+                        </div>
+                      </div>`:""}
+                      <div class="form-group">
+                        <label class="form-label">${e("fieldUpstreamUsername")}</label>
+                        <input class="form-input" .value=${this._upstreamUsername} autocomplete="off"
+                          @input=${i=>{this._upstreamUsername=i.target.value}}>
+                      </div>
+                      <div class="form-group">
+                        <label class="form-label">${e("fieldUpstreamPassword")}</label>
+                        <input class="form-input" type="password" .value=${this._upstreamPassword}
+                          autocomplete="new-password"
+                          placeholder="${this._upstreamHasPassword?e("upstreamPasswordKeep"):""}"
+                          @input=${i=>{this._upstreamPassword=i.target.value}}>
+                      </div>
+                    </details>`:""}
+                    <div class="form-group">
+                      <label class="form-label">${e("fieldMTU")}</label>
                       <input class="form-input" type="number" .value=${this._mtu?String(this._mtu):""} placeholder="1300"
-                        @input=${a=>{this._mtu=parseInt(a.target.value,10)||0}}>
+                        @input=${i=>{this._mtu=parseInt(i.target.value,10)||0}}>
                     </div>
                     <div class="form-group">
-                      <label class="form-label">${t("fieldDeviceName")}</label>
+                      <label class="form-label">${e("fieldDeviceName")}</label>
                       <input class="form-input" .value=${this._deviceName} placeholder="wisper0"
-                        @input=${a=>{this._deviceName=a.target.value}}>
-                      <div class="p2p-hint">${t("fieldDeviceNameHint")}</div>
+                        @input=${i=>{this._deviceName=i.target.value}}>
+                      <div class="p2p-hint">${e("fieldDeviceNameHint")}</div>
                     </div>
                     <div class="form-group">
-                      <label class="form-label">${t("fieldRoutes")}</label>
+                      <label class="form-label">${e("fieldRoutes")}</label>
                       <!-- The split's safe default is both catch-alls: a
                            v4-only list leaves every IPv6 flow on the phone's
                            own network, around the split. An empty field gets
@@ -352,110 +418,114 @@ ${e}`:e,this._newRule=""}_openRulesEditor(e){this._rulesEditorTrigger=e.currentT
                            alone, is stored exactly as written. -->
                       <input class="form-input" .value=${this._routes}
                         placeholder="${this.entrypointType==="tungo"?"0.0.0.0/0, ::/0":"0.0.0.0/0"}"
-                        @input=${a=>{this._routes=a.target.value}}>
+                        @input=${i=>{this._routes=i.target.value}}>
                       <!-- A split has no hub subnet to fall back to: what it
                            carries is decided by the rules below, not by the
                            net it was assigned. -->
-                      <div class="p2p-hint">${t(this.entrypointType==="tungo"?"fieldTungoRoutesHint":"fieldRoutesHint")}</div>
+                      <div class="p2p-hint">${e(this.entrypointType==="tungo"?"fieldTungoRoutesHint":"fieldRoutesHint")}</div>
                     </div>
                     <div class="form-group">
-                      <label class="form-label">${t("fieldDNS")}</label>
+                      <label class="form-label">${e("fieldDNS")}</label>
                       <!-- A tun spoke asks its hub (10.10.0.1); a split has no
                            hub DNS, so its example is the home gateway whose
                            split DNS answers the listed names. -->
                       <input class="form-input" .value=${this._dns}
                         placeholder="${this.entrypointType==="tungo"?"192.168.100.100":"10.10.0.1"}"
-                        @input=${a=>{this._dns=a.target.value}}>
+                        @input=${i=>{this._dns=i.target.value}}>
                     </div>
-                    ${this.entrypointType==="tungo"?i`
+                    ${this.entrypointType==="tungo"?a`
                     <!-- The split: one destination per line, because the list is
                          read and edited as a list of hosts, not as a sentence.
                          Listed traffic rides the tunnel to the peer above; the
                          rest leaves through this device's own network. -->
                     <div class="form-group">
-                      <label class="form-label">${t("fieldRules")}</label>
+                      <label class="form-label">${e("fieldRules")}</label>
                       <div class="rules-editor-header">
                         <span class="rules-count">${this._ruleCountLabel()}</span>
+                        <button type="button" class="rules-link-btn" @click=${()=>{this._rules=`0.0.0.0/0
+::/0`}}>
+                          ${e("rulesAllTraffic")}
+                        </button>
                         <button type="button" class="rules-link-btn" @click=${this._openRulesEditor}>
-                          ${t("rulesEditAll")}
+                          ${e("rulesEditAll")}
                         </button>
                       </div>
-                      <label class="rules-control-label" for="rules-search">${t("rulesSearchLabel")}</label>
+                      <label class="rules-control-label" for="rules-search">${e("rulesSearchLabel")}</label>
                       <search>
                         <input id="rules-search" name="q" type="search" class="form-input"
-                          .value=${this._rulesSearch} placeholder=${t("rulesSearchPlaceholder")}
-                          @input=${a=>{this._rulesSearch=a.target.value}}>
+                          .value=${this._rulesSearch} placeholder=${e("rulesSearchPlaceholder")}
+                          @input=${i=>{this._rulesSearch=i.target.value}}>
                       </search>
-                      ${this._rulesSearch.trim()?i`
-                          <ul class="rules-match-list" aria-label=${t("rulesSearchLabel")}>
-                            ${c.map(a=>i`
+                      ${this._rulesSearch.trim()?a`
+                          <ul class="rules-match-list" aria-label=${e("rulesSearchLabel")}>
+                            ${u.map(i=>a`
                               <li class="rules-match">
-                                <span class="rules-match-text">${a.value}</span>
+                                <span class="rules-match-text">${i.value}</span>
                                 <button type="button" class="rules-remove-btn"
-                                  aria-label=${t("rulesRemove",{rule:a.value})}
-                                  title=${t("rulesRemove",{rule:a.value})}
-                                  @click=${()=>this._removeRule(a.line)}>✕</button>
+                                  aria-label=${e("rulesRemove",{rule:i.value})}
+                                  title=${e("rulesRemove",{rule:i.value})}
+                                  @click=${()=>this._removeRule(i.line)}>✕</button>
                               </li>
                             `)}
                           </ul>
-                          ${c.length===0?i`<div class="rules-no-matches">${t("rulesNoMatches")}</div>`:h}
+                          ${u.length===0?a`<div class="rules-no-matches">${e("rulesNoMatches")}</div>`:h}
                         `:h}
-                      <form @submit=${a=>{a.preventDefault(),this._addRule()}}>
-                        <label class="rules-control-label" for="rules-add">${t("rulesAddLabel")}</label>
+                      <form @submit=${i=>{i.preventDefault(),this._addRule()}}>
+                        <label class="rules-control-label" for="rules-add">${e("rulesAddLabel")}</label>
                         <div class="rules-add-row">
                           <input id="rules-add" name="rule" class="form-input"
-                            .value=${this._newRule} placeholder=${t("rulesAddPlaceholder")}
-                            @input=${a=>{this._newRule=a.target.value}}>
-                          <button type="submit" class="pill-btn primary rules-add-btn">${t("rulesAdd")}</button>
+                            .value=${this._newRule} placeholder=${e("rulesAddPlaceholder")}
+                            @input=${i=>{this._newRule=i.target.value}}>
+                          <button type="submit" class="pill-btn primary rules-add-btn">${e("rulesAdd")}</button>
                         </div>
                       </form>
-                      <div class="p2p-hint">${t("fieldRulesHint")}</div>
+                      <div class="p2p-hint">${e("fieldRulesHint")}</div>
                     </div>`:""}
-                    ${this.entrypointType==="tun"?i`
+                    ${this.entrypointType==="tun"?a`
                     <!-- LAN sharing, last: the subnets of this node's own LAN the
                          hub may let its peers reach, and the backend that runs
                          them. Opt-in and decided by the hub (its peers page shows
                          what was approved), so a spoke that shares nothing never
                          has to read it. -->
                     <div class="form-group">
-                      <label class="form-label">${t("fieldShareLAN")}</label>
+                      <label class="form-label">${e("fieldShareLAN")}</label>
                       <input class="form-input" .value=${this._shareLAN} placeholder="192.168.1.0/24"
-                        @input=${a=>{this._shareLAN=a.target.value}}>
-                      <div class="p2p-hint">${t("fieldShareLANHint")}</div>
+                        @input=${i=>{this._shareLAN=i.target.value}}>
+                      <div class="p2p-hint">${e("fieldShareLANHint")}</div>
                     </div>
-                    <div class="switch-row" @click=${()=>{this._shareMode=this._cycleOption(this._shareMode,[...r.SHARE_MODES]),this.requestUpdate()}}>
-                      <span class="switch-label">${t("fieldShareMode")}</span>
+                    <div class="switch-row" @click=${()=>{this._shareMode=this._cycleOption(this._shareMode,[...n.SHARE_MODES]),this.requestUpdate()}}>
+                      <span class="switch-label">${e("fieldShareMode")}</span>
                       <span class="protocol-value">
                         ${this._shareModeLabel(this._shareMode)}
-                        ${d("chevron-right")}
+                        ${p("chevron-right")}
                       </span>
                     </div>
-                    <div class="p2p-hint">${t("fieldShareModeHint")}</div>
+                    <div class="p2p-hint">${e("fieldShareModeHint")}</div>
                     <div class="switch-row">
-                      <span class="switch-label">${t("fieldDirect")}</span>
+                      <span class="switch-label">${e("fieldDirect")}</span>
                       <div class="switch ${this._direct?"on":""}"
                         @click=${()=>{this._direct=!this._direct}}>
                         <div class="switch-knob"></div>
                       </div>
                     </div>
-                    <div class="p2p-hint">${t("fieldDirectHint")}</div>`:""}
-                  `:i`
+                    <div class="p2p-hint">${e("fieldDirectHint")}</div>`:""}
+                  `:a`
                 <div class="form-group">
-                  <label class="form-label">${t("fieldBindAddress")}</label>
+                  <label class="form-label">${e("fieldBindAddress")}</label>
                   <input class="form-input" .value=${this._endpoint} placeholder="0.0.0.0:9090"
-                    @input=${a=>{this._endpoint=a.target.value}}>
+                    @input=${i=>{this._endpoint=i.target.value}}>
                 </div>`}
 
                 <!-- The peer key and the controls only a p2p entrypoint has. A
                      device entrypoint's key sits above, with the device it
                      dials from. -->
-                ${this.entrypointType==="p2p"?i`
+                ${this.entrypointType==="p2p"?a`
                     <div class="form-group">
                       <label class="form-label">
-                        ${t("entrypointPeerKey")}<span class="required-mark" title="${t("requiredField")}">*</span>
+                        ${e("entrypointPeerKey")}<span class="required-mark" title="${e("requiredField")}">*</span>
                       </label>
-                      <input class="form-input" .value=${this._peer} placeholder="${t("peersKeyPlaceholder")}"
-                        @input=${a=>{this._peer=a.target.value}}>
+                      <input class="form-input" .value=${this._peer} placeholder="${e("peersKeyPlaceholder")}"
+                        @input=${i=>{this._peer=i.target.value}}>
                     </div>
                     <!-- No keepalive, no ttl: this entrypoint reaches its hub
                          over p2p and nothing else, the handshake that registers
@@ -463,28 +533,28 @@ ${e}`:e,this._newRule=""}_openRulesEditor(e){this._rulesEditorTrigger=e.currentT
                          has no TTL to refresh. Both controls would set values
                          nothing reads. See tunnel/entrypoint/tun.go. -->
                     <div class="switch-row" @click=${()=>{this._protocol=this._protocol==="tcp"?"udp":"tcp"}}>
-                      <span class="switch-label">${t("fieldProtocol")}</span>
+                      <span class="switch-label">${e("fieldProtocol")}</span>
                       <span class="protocol-value">
-                        ${this._protocol==="udp"?t("protocolUdp"):t("protocolTcp")}
-                        ${d("chevron-right")}
+                        ${this._protocol==="udp"?e("protocolUdp"):e("protocolTcp")}
+                        ${p("chevron-right")}
                       </span>
                     </div>
-                    ${this._protocol==="udp"?i`
+                    ${this._protocol==="udp"?a`
                     <div class="switch-row">
-                      <span class="switch-label">${t("switchKeepalive")}</span>
+                      <span class="switch-label">${e("switchKeepalive")}</span>
                       <div class="switch ${this._keepalive?"on":""}"
                         @click=${()=>{this._keepalive=!this._keepalive}}>
                         <div class="switch-knob"></div>
                       </div>
                     </div>
-                    <div class="p2p-hint">${t("keepaliveHint")}</div>`:""}
+                    <div class="p2p-hint">${e("keepaliveHint")}</div>`:""}
                   `:""}
 
-                ${this.mode==="edit"?i`
+                ${this.mode==="edit"?a`
                     <div class="danger-zone">
-                      <div class="danger-zone-label">${t("dangerZone")}</div>
+                      <div class="danger-zone-label">${e("dangerZone")}</div>
                       <button class="pill-btn danger" @click=${()=>{this._showDeleteDialog=!0}}>
-                        ${d("trash")} ${t("btnDelete")}
+                        ${p("trash")} ${e("btnDelete")}
                       </button>
                     </div>
                   `:""}
@@ -492,36 +562,36 @@ ${e}`:e,this._newRule=""}_openRulesEditor(e){this._rulesEditorTrigger=e.currentT
             </div>
           `:""}
 
-        ${this._snackbar?i`<div class="toast">${this._snackbar}</div>`:""}
+        ${this._snackbar?a`<div class="toast">${this._snackbar}</div>`:""}
 
-        ${this._showResetDialog?i`
+        ${this._showResetDialog?a`
             <div class="dialog-overlay" @click=${()=>{this._showResetDialog=!1}}>
-              <div class="dialog-box" @click=${a=>a.stopPropagation()}>
-                <div class="dialog-title">${t("resetStatsConfirmTitle")}</div>
-                <div class="dialog-message">${t("resetStatsConfirm")}</div>
+              <div class="dialog-box" @click=${i=>i.stopPropagation()}>
+                <div class="dialog-title">${e("resetStatsConfirmTitle")}</div>
+                <div class="dialog-message">${e("resetStatsConfirm")}</div>
                 <div class="dialog-actions">
                   <button class="dialog-btn cancel" @click=${()=>{this._showResetDialog=!1}}>
-                    ${t("btnCancel")}
+                    ${e("btnCancel")}
                   </button>
                   <button class="dialog-btn danger" @click=${()=>this._doResetStats()}>
-                    ${t("btnResetStats")}
+                    ${e("btnResetStats")}
                   </button>
                 </div>
               </div>
             </div>
           `:""}
 
-        ${this._showDeleteDialog?i`
+        ${this._showDeleteDialog?a`
             <div class="dialog-overlay" @click=${()=>{this._showDeleteDialog=!1}}>
-              <div class="dialog-box" @click=${a=>a.stopPropagation()}>
-                <div class="dialog-title">${t("deleteConfirmTitle")}</div>
-                <div class="dialog-message">${t("deleteConfirmMessage")}</div>
+              <div class="dialog-box" @click=${i=>i.stopPropagation()}>
+                <div class="dialog-title">${e("deleteConfirmTitle")}</div>
+                <div class="dialog-message">${e("deleteConfirmMessage")}</div>
                 <div class="dialog-actions">
                   <button class="dialog-btn cancel" @click=${()=>{this._showDeleteDialog=!1}}>
-                    ${t("btnCancel")}
+                    ${e("btnCancel")}
                   </button>
                   <button class="dialog-btn danger" @click=${()=>this._handleDelete()}>
-                    ${t("btnDelete")}
+                    ${e("btnDelete")}
                   </button>
                 </div>
               </div>
@@ -529,29 +599,29 @@ ${e}`:e,this._newRule=""}_openRulesEditor(e){this._rulesEditorTrigger=e.currentT
           `:""}
       </app-scaffold>
 
-      ${this._rulesEditorOpen?i`
+      ${this._rulesEditorOpen?a`
           <div class="rules-editor-overlay" @keydown=${this._handleRulesEditorKeydown}>
             <div class="rules-editor-panel" role="dialog" aria-modal="true" aria-labelledby="rules-editor-title">
               <div class="rules-editor-panel-head">
-                <h2 id="rules-editor-title" class="rules-editor-title">${t("fieldRules")}</h2>
+                <h2 id="rules-editor-title" class="rules-editor-title">${e("fieldRules")}</h2>
                 <span class="rules-count">${this._ruleCountLabel(this._rulesDraft)}</span>
               </div>
               <textarea id="rules-bulk-editor" class="form-input rules-bulk-textarea"
-                aria-label=${t("fieldRules")} spellcheck="false"
+                aria-label=${e("fieldRules")} spellcheck="false"
                 .value=${this._rulesDraft}
-                @input=${a=>{this._rulesDraft=a.target.value}}></textarea>
+                @input=${i=>{this._rulesDraft=i.target.value}}></textarea>
               <div class="rules-editor-actions">
                 <button type="button" class="dialog-btn cancel" @click=${()=>this._closeRulesEditor(!1)}>
-                  ${t("rulesCancel")}
+                  ${e("rulesCancel")}
                 </button>
                 <button type="button" class="pill-btn primary" @click=${()=>this._closeRulesEditor(!0)}>
-                  ${t("rulesDone")}
+                  ${e("rulesDone")}
                 </button>
               </div>
             </div>
           </div>
         `:h}
-    `}};r.SHARE_MODES=["auto","kernel","userspace"];r.styles=q`
+    `}};n.SHARE_MODES=["auto","kernel","userspace"];n.styles=I`
     .back-btn {
       background: none; border: none; cursor: pointer;
       color: var(--text); padding: 4px; border-radius: var(--radius-sm);
@@ -1110,4 +1180,4 @@ ${e}`:e,this._newRule=""}_openRulesEditor(e){this._rulesEditorTrigger=e.currentT
       height: 14px;
     }
     .btn-edit-bottom:hover { opacity: 0.8; }
-  `;o([$()],r.prototype,"entrypointType",2);o([$()],r.prototype,"entrypointId",2);o([l()],r.prototype,"mode",2);o([l()],r.prototype,"_entrypoint",2);o([l()],r.prototype,"_latestRequest",2);o([l()],r.prototype,"_saving",2);o([l()],r.prototype,"_snackbar",2);o([l()],r.prototype,"_showDeleteDialog",2);o([l()],r.prototype,"_showResetDialog",2);o([l()],r.prototype,"_name",2);o([l()],r.prototype,"_endpoint",2);o([l()],r.prototype,"_tunnelId",2);o([l()],r.prototype,"_peer",2);o([l()],r.prototype,"_showPeer",2);o([l()],r.prototype,"_showTransportDetail",2);o([l()],r.prototype,"_protocol",2);o([l()],r.prototype,"_keepalive",2);o([l()],r.prototype,"_net",2);o([l()],r.prototype,"_mtu",2);o([l()],r.prototype,"_deviceName",2);o([l()],r.prototype,"_routes",2);o([l()],r.prototype,"_dns",2);o([l()],r.prototype,"_rules",2);o([l()],r.prototype,"_rulesSearch",2);o([l()],r.prototype,"_newRule",2);o([l()],r.prototype,"_rulesEditorOpen",2);o([l()],r.prototype,"_rulesDraft",2);o([l()],r.prototype,"_shareLAN",2);o([l()],r.prototype,"_shareMode",2);o([l()],r.prototype,"_direct",2);r=o([P("entrypoint-detail-page")],r);export{r as EntrypointDetailPage};
+  `;o([w()],n.prototype,"entrypointType",2);o([w()],n.prototype,"entrypointId",2);o([l()],n.prototype,"mode",2);o([l()],n.prototype,"_entrypoint",2);o([l()],n.prototype,"_latestRequest",2);o([l()],n.prototype,"_saving",2);o([l()],n.prototype,"_snackbar",2);o([l()],n.prototype,"_showDeleteDialog",2);o([l()],n.prototype,"_showResetDialog",2);o([l()],n.prototype,"_name",2);o([l()],n.prototype,"_endpoint",2);o([l()],n.prototype,"_tunnelId",2);o([l()],n.prototype,"_peer",2);o([l()],n.prototype,"_showPeer",2);o([l()],n.prototype,"_showTransportDetail",2);o([l()],n.prototype,"_protocol",2);o([l()],n.prototype,"_keepalive",2);o([l()],n.prototype,"_net",2);o([l()],n.prototype,"_mtu",2);o([l()],n.prototype,"_deviceName",2);o([l()],n.prototype,"_routes",2);o([l()],n.prototype,"_dns",2);o([l()],n.prototype,"_rules",2);o([l()],n.prototype,"_rulesSearch",2);o([l()],n.prototype,"_newRule",2);o([l()],n.prototype,"_rulesEditorOpen",2);o([l()],n.prototype,"_rulesDraft",2);o([l()],n.prototype,"_shareLAN",2);o([l()],n.prototype,"_shareMode",2);o([l()],n.prototype,"_direct",2);o([l()],n.prototype,"_upstreamAddr",2);o([l()],n.prototype,"_upstreamTransport",2);o([l()],n.prototype,"_upstreamServerName",2);o([l()],n.prototype,"_upstreamInsecure",2);o([l()],n.prototype,"_upstreamPath",2);o([l()],n.prototype,"_upstreamUsername",2);o([l()],n.prototype,"_upstreamPassword",2);o([l()],n.prototype,"_upstreamHasPassword",2);o([l()],n.prototype,"_upstreamAdvancedOpen",2);n=o([N("entrypoint-detail-page")],n);export{n as EntrypointDetailPage};

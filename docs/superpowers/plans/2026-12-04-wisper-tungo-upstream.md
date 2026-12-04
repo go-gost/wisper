@@ -575,4 +575,11 @@ review findings and fixes, deferred items/limitations.
 
 ### Task 7
 
-- Status: pending
+- Status: complete (2026-12-04)
+- Repo: `/root/code/go-gost/wisper` — commit `feat(ui): configure a tungo upstream from the entrypoint form` (the task's own commit; sha in the ledger)
+- Files changed: `web-src/src/api/types.ts` (`UpstreamOptions`), `web-src/src/pages/entrypoint-detail-page.ts` (upstream state/load/save/render, peer no longer required for tungo, transport select, auth+TLS disclosure, "全部流量" preset, view row), `web-src/src/i18n/{en,zh}.ts` (16 keys + tungo type description), rebuilt `web/` assets
+- Tests/commands: `npx tsc --noEmit` PASS; en/zh key-parity diff empty; `make web-force` → `Web build complete`; `go build ./...` PASS; `go vet ./...` clean; `go test ./... -count=1` → all 7 packages ok (api 132s, tunnel 45s)
+- Review findings:
+  - Used the existing `switch-row`/`switch` control for "skip verification" and a plain `select.form-input` for the transport: the page has no segmented/checkbox styles, and adding CSS for two controls was not worth it.
+  - The spec document was still untracked (Task 1's commit listed only code files); it ships in this task's commit. Ledgered rather than rewriting history.
+- Deferred: no browser verification of the new form (no Playwright run in this plan); the API contract and the typebuild are what the tests cover.
