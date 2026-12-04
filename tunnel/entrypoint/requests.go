@@ -28,8 +28,11 @@ type RequestPathHop struct {
 
 // Request is one recent flow handled by a tungo entrypoint. Tunneled is true
 // when Path contains a chain or node hop; a direct path contains only the
-// target hop. The UDP handler currently omits Path, so an empty UDP path is
-// classified by asking the entrypoint's live chain which node it selects.
+// target hop. A record with no path at all — the UDP handler dials without the
+// router's buffer, and an HTTP flow's per-request record is written from a copy
+// of the caller's object taken before its dial — is classified instead: a
+// dialled address that is not an IP literal is the chain peer, and an IP one is
+// asked of the entrypoint's live chain which node it selects.
 type Request struct {
 	Time time.Time `json:"time"`
 	// Updated is when the record was written — the flow's end, or the end of
@@ -232,8 +235,10 @@ func (r *requestRing) list(limit int) []Request {
 }
 
 // Record implements recorder.Recorder for handler-level tungo flow records.
-// Tunneled is derived from Path, with the live chain classifying an empty UDP
-// path. A flow dialed through the chain peer is stored under its sniffed host;
+// Tunneled is derived from Path; a record with no path at all (a UDP flow, or
+// an HTTP flow whose per-request record was copied before its dial) is
+// classified from the dialled address and, for an IP one, the live chain. A
+// flow dialed through the chain peer is stored under its sniffed host;
 // malformed payloads, chain artifacts with no host, and port 53 DNS records are
 // deliberately ignored: request history must never take down the data path
 // that produced it.
@@ -256,12 +261,24 @@ func (r *requestRing) Record(ctx context.Context, data []byte, opts ...recorder.
 			break
 		}
 	}
-	if len(ro.Path) == 0 && strings.HasPrefix(ro.Network, "udp") {
-		r.mu.RLock()
-		classify := r.classify
-		r.mu.RUnlock()
-		if classify != nil {
-			tunneled = classify(ctx, ro.Network, ro.Host, ro.DstAddr)
+	if len(ro.Path) == 0 {
+		// A record with no hops is one the recorder could not attribute: the
+		// UDP handler dials without the router's buffer, and an HTTP flow's
+		// per-request record is written from a copy of the caller's object
+		// taken before its dial — the chain writes the hops onto the caller's
+		// object, not the copy. A dialled address that is not an IP literal is
+		// the chain peer's address in either case, so the flow went through
+		// the tunnel; an IP one is asked of the live chain, which is what an
+		// empty UDP path has always done.
+		if !isIPEndpoint(ro.DstAddr) {
+			tunneled = true
+		} else {
+			r.mu.RLock()
+			classify := r.classify
+			r.mu.RUnlock()
+			if classify != nil {
+				tunneled = classify(ctx, ro.Network, ro.Host, ro.DstAddr)
+			}
 		}
 	}
 	r.append(Request{

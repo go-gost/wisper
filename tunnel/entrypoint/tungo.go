@@ -501,9 +501,11 @@ func (s *tungoEntryPoint) RunContext(ctx context.Context) (err error) {
 			requests = newRequestRing(0)
 			s.setRequestHistoryRing(requests)
 		}
-		// The TCP path records the router's route buffer. The UDP path currently
-		// dials without that buffer, so an empty UDP route is classified by asking
-		// the same live chain which node it would select for the recorded flow.
+		// A record with no path at all — a UDP flow, or an HTTP flow whose
+		// per-request record was copied before its dial — is classified by
+		// asking the same live chain which node it would select. (x's HTTP
+		// sniffer now carries the hops across that copy too; this keeps older
+		// records and the UDP path attributed the same way.)
 		requests.setTunneledClassifier(func(ctx context.Context, network, host, dst string) bool {
 			route := ch.Route(ctx, network, dst, chain.WithHostRouteOption(host))
 			return route != nil && len(route.Nodes()) > 0

@@ -749,6 +749,52 @@ func TestRequestRecorderClassifiesUDPWithoutPath(t *testing.T) {
 	}
 }
 
+// TestRequestRecorderClassifiesPathlessTCP covers the pathless shapes an HTTP
+// record has: the sniffer writes its per-request record from a clone of the
+// caller's object taken before the upstream dial, so the chain's hops land on
+// the caller's object instead. A dialled address that is not an IP literal is
+// the chain peer, which is a tunnel by construction; an IP literal is asked of
+// the live chain, the reading the UDP path has always used.
+func TestRequestRecorderClassifiesPathlessTCP(t *testing.T) {
+	classify := func(ctx context.Context, network, host, dst string) bool {
+		return dst == "203.0.113.7:80"
+	}
+	tests := []struct {
+		name         string
+		dst          string
+		haveClassify bool
+		want         bool
+	}{
+		{name: "dialled address is the chain peer", dst: "gfyuoMdKHdqS-example", want: true},
+		{name: "live rule selects a node", dst: "203.0.113.7:80", haveClassify: true, want: true},
+		{name: "live rule selects none", dst: "198.51.100.9:80", haveClassify: true, want: false},
+		{name: "no live chain to ask", dst: "203.0.113.7:80", want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ring := newRequestRing(0)
+			if tt.haveClassify {
+				ring.setTunneledClassifier(classify)
+			}
+			recordRequestObject(t, ring, xrecorder.HandlerRecorderObject{
+				Time:     time.Now(),
+				Host:     "tunnel.example:80",
+				DstAddr:  tt.dst,
+				Network:  "tcp",
+				Proto:    "http",
+				Duration: time.Millisecond,
+			})
+			got := ring.list(0)
+			if len(got) != 1 {
+				t.Fatalf("rows = %d, want 1", len(got))
+			}
+			if got[0].Tunneled != tt.want {
+				t.Errorf("tunneled = %v, want %v", got[0].Tunneled, tt.want)
+			}
+		})
+	}
+}
+
 func TestTungoUDPRecorderUsesLiveRules(t *testing.T) {
 	tungoRunConfig(t)
 	t.Chdir(t.TempDir())

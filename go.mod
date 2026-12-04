@@ -5,7 +5,7 @@ go 1.26.4
 require (
 	github.com/go-gost/core v0.6.1
 	github.com/go-gost/p2p v0.15.12
-	github.com/go-gost/x v0.33.0
+	github.com/go-gost/x v0.34.1
 	github.com/google/uuid v1.6.0
 	github.com/vishvananda/netlink v1.1.1-0.20211118161826-650dca95af54
 	github.com/xjasonlyu/tun2socks/v2 v2.6.0
@@ -21,7 +21,7 @@ require (
 	github.com/coder/websocket v1.8.14 // indirect
 	github.com/dgryski/go-rendezvous v0.0.0-20200823014737-9f7001d12a5f // indirect
 	github.com/fsnotify/fsnotify v1.7.0 // indirect
-	github.com/go-gost/gosocks5 v0.5.0 // indirect
+	github.com/go-gost/gosocks5 v0.5.1 // indirect
 	github.com/go-gost/plugin v0.10.0 // indirect
 	github.com/go-gost/quic-dissector v0.1.0 // indirect
 	github.com/go-gost/relay v0.7.0 // indirect
