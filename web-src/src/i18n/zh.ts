@@ -250,13 +250,14 @@ const zh: Record<string, string> = {
   rulesSearchPlaceholder: '搜索域名、IP 或 CIDR',
   // 分流入口点的直连出口：不填对端公钥时拨打的 gost relay 服务器。
   // 走对端隧道时出口固定为 relay over tcp。
+  // 分流入口点只选一种出口：p2p 对端隧道，或直连的 relay 服务器。
+  fieldUseP2P: '使用 p2p 对端',
+  p2pModeHint: '出口：经对端隧道的 relay over tcp。',
+  directModeHint: '出口：下面配置的 relay 服务器。',
   fieldUpstreamAddr: 'Relay 服务器',
   upstreamAddrPlaceholder: 'relay.example.com:443',
   upstreamHint: '不填对端公钥时，本机直接拨这个 relay 服务器；填了公钥则出口是对端隧道，这里不生效。',
-  upstreamOrPeerHint: '填对端公钥走 p2p 隧道，或填下面的 relay 服务器直连。',
-  upstreamOrPeerRequired: '需要填写对端公钥或 relay 服务器',
   upstreamP2PNote: '出口：经对端隧道的 relay over tcp',
-  upstreamP2PFixed: '填写对端公钥时出口固定为 relay over tcp：请清空 relay 服务器与传输方式。',
   fieldUpstreamTransport: '传输',
   upstreamAdvanced: '认证与 TLS',
   fieldUpstreamServerName: 'TLS 服务器名',

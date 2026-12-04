@@ -49,6 +49,12 @@ export class EntrypointDetailPage extends LitElement {
   @state() private _tunnelId = '';
   @state() private _peer = '';
   @state() private _showPeer = false;
+  /** A tungo split's exit: true rides a p2p peer tunnel, false dials the relay
+   *  server below directly. The two are mutually exclusive, so the form shows
+   *  one set of fields at a time. Off by default for a new split; a saved peer
+   *  turns it on when the object is loaded. tun and p2p entrypoints are always
+   *  on and show no switch. */
+  @state() private _p2p = false;
   /** Whether the transport's ⓘ detail is open. */
   @state() private _showTransportDetail = false;
   /** The entrypoint _populateForm last ran for. The form is repopulated on every
@@ -191,6 +197,7 @@ export class EntrypointDetailPage extends LitElement {
     this._endpoint = '';
     this._tunnelId = '';
     this._peer = '';
+    this._p2p = false;
     this._formId = '';
     this._showTransportDetail = false;
     this._protocol = 'tcp';
@@ -220,21 +227,14 @@ export class EntrypointDetailPage extends LitElement {
     this._direct = false;
   }
 
-  /** Setting a peer switches this split's exit to the tunnel. The direct
-   *  upstream belongs to the other mode: keeping it would block the save (the
-   *  two are mutually exclusive) and, saved, would be dropped by the API for
-   *  the same reason. */
-  private _setPeer(value: string) {
-    this._peer = value;
-    if (!value.trim()) return;
-    this._upstreamAddr = '';
-    this._upstreamTransport = 'tcp';
-    this._upstreamServerName = '';
-    this._upstreamInsecure = false;
-    this._upstreamPath = '';
-    this._upstreamUsername = '';
-    this._upstreamPassword = '';
-    this._upstreamHasPassword = false;
+  /** Whether this entrypoint rides a p2p peer. Only a tungo split can choose;
+   *  a tun hub and a p2p entrypoint always dial a peer key. */
+  private get _wantP2P(): boolean {
+    return this.entrypointType !== 'tungo' || this._p2p;
+  }
+
+  private _toggleP2P() {
+    this._p2p = !this._p2p;
   }
 
   private _populateForm(ep: Entrypoint) {
@@ -242,6 +242,7 @@ export class EntrypointDetailPage extends LitElement {
     this._endpoint = ep.entrypoint;
     this._tunnelId = ep.id ?? '';
     this._peer = ep.options?.peer ?? '';
+    this._p2p = this.entrypointType === 'tun' ? true : !!this._peer;
     if (this._formId !== ep.id) {
       this._formId = ep.id ?? '';
       this._showTransportDetail = false;
@@ -502,26 +503,15 @@ export class EntrypointDetailPage extends LitElement {
       return;
     }
 
-    // A p2p or tun entrypoint dials its hub by key: without one there is nobody
-    // to reach. A tungo split may instead dial a relay server directly, so it
-    // needs an exit of one kind or the other.
-    const peerlessDirect =
-      this.entrypointType === 'tungo' && !this._peer.trim() && !!this._upstreamAddr.trim();
-    if (!peerlessDirect && (this.entrypointType === 'p2p' || this._usesDevice) && !this._peer.trim()) {
+    // Exactly one exit, chosen by the switch: a peer key, or the relay server
+    // the direct form shows.
+    if (this._wantP2P && !this._peer.trim()) {
       this._showSnackbar(`${t('entrypointPeerKey')}: ${t('requiredField')}`);
       return;
     }
-    if (this.entrypointType === 'tungo' && !this._peer.trim() && !this._upstreamAddr.trim()) {
-      this._showSnackbar(t('upstreamOrPeerRequired'));
+    if (!this._wantP2P && !this._upstreamAddr.trim()) {
+      this._showSnackbar(`${t('fieldUpstreamAddr')}: ${t('requiredField')}`);
       return;
-    }
-    if (this._peer.trim() && this.entrypointType === 'tungo') {
-      // Over the peer's tunnel the exit is fixed; a transport choice here would
-      // be silently ignored, which is worse than refusing it.
-      if (this._upstreamAddr.trim() || this._upstreamTransport !== 'tcp') {
-        this._showSnackbar(t('upstreamP2PFixed'));
-        return;
-      }
     }
 
     // A device entrypoint's tun device must exist before it can be created, and
@@ -549,7 +539,9 @@ export class EntrypointDetailPage extends LitElement {
         // net field below, and the endpoint is meaningless.
         endpoint: this._usesDevice ? '' : this._endpoint.trim(),
         id: this._tunnelId.trim() || undefined,
-        peer: this._peer.trim() || undefined,
+        // An omitted peer on a full PUT clears it, which is exactly what
+        // switching to the direct form means.
+        peer: this._wantP2P ? this._peer.trim() || undefined : undefined,
         protocol: this.entrypointType === 'p2p' ? this._protocol : undefined,
         // Only a p2p entrypoint over udp has a session to hold between
         // datagrams; a device entrypoint's is always on the wire (see the form's
@@ -580,12 +572,12 @@ export class EntrypointDetailPage extends LitElement {
               .map((s) => s.trim())
               .filter(Boolean)
             : undefined,
-        // A tungo split without a peer dials this relay server. The block is
-        // omitted when the exit is the peer's tunnel, so the stored one (if any)
-        // stays untouched. The password is sent only when the operator typed
-        // one: the response never echoes it, so omitting it means "keep".
+        // The direct form's relay server. Omitted on the p2p path, which the
+        // API reads as "drop the stored block": the two modes are exclusive.
+        // The password is sent only when the operator typed one — the response
+        // never echoes it, so omitting it means "keep".
         upstream:
-          this.entrypointType === 'tungo' && !this._peer.trim() && this._upstreamAddr.trim()
+          !this._wantP2P && this._upstreamAddr.trim()
             ? {
                 addr: this._upstreamAddr.trim(),
                 transport: this._upstreamTransport || 'tcp',
@@ -1434,21 +1426,21 @@ export class EntrypointDetailPage extends LitElement {
                           : nothing}
                       `
                       : ''}
-                    <div class="info-row">
-                      <span class="info-label">${t('entrypointPeerKey')}</span>
-                      <span class="info-value ${this._showPeer ? '' : 'masked'}">${this._showPeer ? peer : maskKey(peer)}</span>
-                      ${peer
-                        ? html`<button class="copy-btn-mini" @click=${() => this._handleCopy(peer)}>
-                          ${icon('copy')}
-                        </button>
-                        <button class="copy-btn-mini" title="${this._showPeer ? t('hideKey') : t('revealKey')}"
-                          @click=${() => { this._showPeer = !this._showPeer; }}>
-                          ${icon(this._showPeer ? 'eye-off' : 'eye')}
-                        </button>`
-                        : ''}
-                    </div>
-                    ${this._renderTransport(ep)}
-                    <div class="p2p-hint">${this.entrypointType === 'tun' ? t('tunPeerHint') : t('tungoPeerHint')}</div>
+                    ${peer
+                      ? html`<div class="info-row">
+                          <span class="info-label">${t('entrypointPeerKey')}</span>
+                          <span class="info-value ${this._showPeer ? '' : 'masked'}">${this._showPeer ? peer : maskKey(peer)}</span>
+                          <button class="copy-btn-mini" @click=${() => this._handleCopy(peer)}>
+                            ${icon('copy')}
+                          </button>
+                          <button class="copy-btn-mini" title="${this._showPeer ? t('hideKey') : t('revealKey')}"
+                            @click=${() => { this._showPeer = !this._showPeer; }}>
+                            ${icon(this._showPeer ? 'eye-off' : 'eye')}
+                          </button>
+                        </div>
+                        ${this._renderTransport(ep)}
+                        <div class="p2p-hint">${this.entrypointType === 'tun' ? t('tunPeerHint') : t('tungoPeerHint')}</div>`
+                      : ''}
                   `
                   : this.entrypointType === 'p2p'
                   ? html`
@@ -1626,31 +1618,38 @@ export class EntrypointDetailPage extends LitElement {
                         ? html`<div class="p2p-hint">${t('tunNetMatchesHub')}</div>`
                         : ''}
                     </div>
-                    <!-- The hub this device dials. It belongs with the device
-                         address above, not at the bottom of the form: the two
-                         together are "which side of the tunnel is this node".
-                         Required for tun and p2p — a device entrypoint with no
-                         peer has nobody to reach. A tungo split may instead dial
-                         a relay server directly, so for it this is one of two
-                         exits. -->
+                    <!-- A split has two mutually exclusive exits, so it picks
+                         one first: a p2p peer's tunnel, or a relay server dialled
+                         directly. The switch is off by default (a new split dials
+                         what the operator configures) and follows the saved
+                         object when one is loaded. A tun hub and a p2p entrypoint
+                         always dial a peer key and show no switch. -->
+                    ${this.entrypointType === 'tungo'
+                      ? html`
+                    <div class="switch-row">
+                      <span class="switch-label">${t('fieldUseP2P')}</span>
+                      <div class="switch ${this._p2p ? 'on' : ''}" @click=${this._toggleP2P}>
+                        <div class="switch-knob"></div>
+                      </div>
+                    </div>
+                    <div class="p2p-hint">${this._p2p ? t('p2pModeHint') : t('directModeHint')}</div>`
+                      : ''}
+                    ${this._wantP2P
+                      ? html`
+                    <!-- The peer this device dials: the hub's key for a tun
+                         spoke, the other end's key for a split riding p2p. -->
                     <div class="form-group">
                       <label class="form-label">
-                        ${t('entrypointPeerKey')}${this.entrypointType === 'tungo' ? '' : html`<span class="required-mark" title="${t('requiredField')}">*</span>`}
+                        ${t('entrypointPeerKey')}<span class="required-mark" title="${t('requiredField')}">*</span>
                       </label>
                       <input class="form-input" .value=${this._peer} placeholder="${t('peersKeyPlaceholder')}"
-                        @input=${(e: Event) => { this._setPeer((e.target as HTMLInputElement).value); }}>
-                      ${this.entrypointType === 'tungo' && !this._peer.trim()
-                        ? html`<div class="p2p-hint">${t('upstreamOrPeerHint')}</div>`
-                        : ''}
-                      ${this.entrypointType === 'tungo' && this._peer.trim()
+                        @input=${(e: Event) => { this._peer = (e.target as HTMLInputElement).value; }}>
+                      ${this.entrypointType === 'tungo'
                         ? html`<div class="p2p-hint">${t('upstreamP2PNote')}</div>`
                         : ''}
-                    </div>
-                    <!-- The split's other exit: a relay server dialled directly.
-                         Shown only when no peer is typed — with a peer the exit
-                         is the peer's tunnel, fixed to relay over tcp. -->
-                    ${this.entrypointType === 'tungo' && !this._peer.trim()
-                      ? html`
+                    </div>`
+                      : html`
+                    <!-- The split's direct exit: a relay server. -->
                     <div class="form-group">
                       <label class="form-label">${t('fieldUpstreamAddr')}</label>
                       <input class="form-input" .value=${this._upstreamAddr} placeholder="${t('upstreamAddrPlaceholder')}"
@@ -1708,7 +1707,7 @@ export class EntrypointDetailPage extends LitElement {
                           @input=${(e: Event) => { this._upstreamPassword = (e.target as HTMLInputElement).value; }}>
                       </div>
                     </details>`
-                      : ''}
+                      }
                     <div class="form-group">
                       <label class="form-label">${t('fieldMTU')}</label>
                       <input class="form-input" type="number" .value=${this._mtu ? String(this._mtu) : ''} placeholder="1300"

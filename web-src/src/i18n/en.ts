@@ -258,16 +258,15 @@ const en: Record<string, string> = {
   rulesSearchPlaceholder: 'Search domains, IPs or CIDRs',
   // A tungo split's direct exit: a gost relay server dialled when no peer key
   // is given. The peer path is fixed to relay over tcp.
+  // A tungo split picks exactly one exit: a p2p peer tunnel or a relay server.
+  fieldUseP2P: 'Use a p2p peer',
+  p2pModeHint: 'Exit: relay over tcp through the peer\'s tunnel.',
+  directModeHint: 'Exit: the relay server configured below.',
   fieldUpstreamAddr: 'Relay server',
   upstreamAddrPlaceholder: 'relay.example.com:443',
   upstreamHint:
     'Without a peer key this device dials the relay server itself. With one, the exit is the peer tunnel and this is unused.',
-  upstreamOrPeerHint:
-    'Fill in the peer key to ride a p2p tunnel, or a relay server below to dial one directly.',
-  upstreamOrPeerRequired: 'Peer key or relay server is required',
   upstreamP2PNote: 'Exit: relay over tcp through the peer tunnel',
-  upstreamP2PFixed:
-    'With a peer key the exit is fixed to relay over tcp: clear the relay server and transport.',
   fieldUpstreamTransport: 'Transport',
   upstreamAdvanced: 'Authentication and TLS',
   fieldUpstreamServerName: 'TLS server name',

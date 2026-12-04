@@ -627,3 +627,25 @@ real; no Critical.
 `go build ./...` clean, `go vet ./...` clean, `go test ./... -count=1` green
 (7 packages; api 135s, tunnel 45s). Branch left on `main` per this repo's
 trunk-based convention — no merge or push step remains.
+
+---
+
+## Follow-up: p2p switch (2026-12-04, after v1.12.0)
+
+The mutual exclusion was expressed by typing/clearing a peer key, which read as
+"no peer means broken" rather than "two exits". The tungo form now opens with an
+explicit **"Use a p2p peer"** switch:
+
+- off by default for a new split (the direct relay fields are what shows), on
+  when a saved object carries a `peer`;
+- on: only the peer key (relay over tcp through the tunnel, stated as a hint);
+  off: only the relay server + transport + TLS/auth;
+- `tun` and `p2p` entrypoints always ride a peer and show no switch;
+- save sends `peer` only in p2p mode and `upstream` only in direct mode, which is
+  the API's clear signal for the other mode; the view page shows the peer row or
+  the relay row, never an empty key row.
+
+No API, config or wire change. Verified: `npx tsc --noEmit`, i18n key parity,
+`make web-force`, `go build ./...`, `go test ./... -count=1` (7 packages green).
+Removed the now-unused `upstreamOrPeerHint`, `upstreamOrPeerRequired`,
+`upstreamP2PFixed` keys from both locales.
