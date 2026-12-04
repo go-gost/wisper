@@ -25,6 +25,8 @@ import (
 	chain_parser "github.com/go-gost/x/config/parsing/chain"
 	_ "github.com/go-gost/x/connector/relay" // chain node connector: a relay request to the hub
 	_ "github.com/go-gost/x/dialer/tcp"      // chain node dialer: the relay request rides a p2p tcp stream
+	_ "github.com/go-gost/x/dialer/tls"      // chain node dialer: relay over a direct TLS upstream
+	_ "github.com/go-gost/x/dialer/ws"       // chain node dialer: relay over ws/wss (this package registers both)
 	tungohandler "github.com/go-gost/x/handler/tungo"
 	tungolistener "github.com/go-gost/x/listener/tungo"
 	mdx "github.com/go-gost/x/metadata"
@@ -155,10 +157,13 @@ func (s *tungoEntryPoint) IsFavorite() bool { return s.favorite.Load() }
 // is registered here and the config's own Bypasses entry only describes it: a
 // config.Bypasses entry that nothing registered is never parsed.
 func (s *tungoEntryPoint) init() error {
-	// Without the peer there is no node to build: the chain's one hop is the
-	// link to the hub, so a peerless entrypoint has nothing to assemble.
-	if s.peer == "" {
-		return errors.New("tungo entrypoint requires a peer public key")
+	// The exit is either the peer's p2p tunnel or a direct relay server, and
+	// only one of them. Deciding that here (and again in RunContext, for the
+	// paths that do not come through the API) is what keeps an entrypoint with
+	// no exit from assembling a chain nothing can be dialled through.
+	up := s.upstream()
+	if err := up.Validate(s.peer != ""); err != nil {
+		return err
 	}
 
 	svc := &xconfig.ServiceConfig{
@@ -197,35 +202,16 @@ func (s *tungoEntryPoint) init() error {
 		}
 	}
 
-	// Patch the tunnel chain into a split chain: the node dials the peer's
-	// public key through the embedded host's tunnel (metadata.p2p selects the
-	// provider) and speaks the relay protocol over that stream, so the hub's
-	// relay service decides the outlet. The hop carries the rule list, so a
-	// listed destination selects this node and an unlisted one selects none —
-	// which is the empty route that dials direct.
+	// Patch the tunnel chain into a split chain: the node speaks the relay
+	// protocol to whichever exit this entrypoint has — the peer's p2p tunnel or
+	// a direct relay server — so the far end's relay service decides the outlet.
+	// The hop carries the rule list, so a listed destination selects this node
+	// and an unlisted one selects none — which is the empty route that dials
+	// direct.
 	chCfg := tunnel.ChainConfig(s.opts.ID, s.opts.Name, s.opts.RecordMode)
 	hop := chCfg.Hops[0]
 	hop.Bypasses = []string{s.rulesName}
-	node := hop.Nodes[0]
-	// ChainConfig describes the tunnel connector (tunnel.id, record.mode) and
-	// this split swaps that connector for the relay one, so those keys move onto
-	// the node rather than going away with the connector: the node still belongs
-	// to this tunnel, and a key ChainConfig adds later is carried too. The p2p
-	// marker is added to that map, never put in its place — which is what a
-	// wholesale replacement did.
-	nodeMD := make(map[string]any, len(node.Metadata)+len(node.Connector.Metadata)+1)
-	for k, v := range node.Metadata {
-		nodeMD[k] = v
-	}
-	for k, v := range node.Connector.Metadata {
-		nodeMD[k] = v
-	}
-	nodeMD["p2p"] = s.provider
-	node.Metadata = nodeMD
-
-	node.Addr = s.peer
-	node.Connector = &xconfig.ConnectorConfig{Type: "relay"}
-	node.Dialer = &xconfig.DialerConfig{Type: "tcp"}
+	applyUpstream(hop.Nodes[0], s.peer, s.provider, s.opts.Upstream)
 
 	// The rules, the object that holds them and the config that describes them
 	// are written in one critical section, and only after everything that does
@@ -284,6 +270,89 @@ func (s *tungoEntryPoint) init() error {
 		},
 	}
 	return nil
+}
+
+// upstream returns this entrypoint's upstream as a value with the defaults
+// applied, so callers never have to nil-check the pointer. An empty result
+// means "no direct exit": with a peer that is the p2p path, without one it is
+// the validation failure.
+func (s *tungoEntryPoint) upstream() tunnel.UpstreamOptions {
+	var up tunnel.UpstreamOptions
+	if s.opts.Upstream != nil {
+		up = *s.opts.Upstream
+	}
+	up.Normalize()
+	return up
+}
+
+// applyUpstream fills the chain's single node from the entrypoint's exit. With
+// a peer the node dials the peer's public key through the embedded host's
+// tunnel (metadata.p2p selects the provider) and speaks relay over that plain
+// tcp stream. Without one it dials the configured relay server itself, over the
+// chosen transport. Either way the connector's own metadata — tunnel.id,
+// record.mode — moves onto the node: this swaps that connector for the relay
+// one, and the node still belongs to the tunnel.
+func applyUpstream(node *xconfig.NodeConfig, peerKey, provider string, upstream *tunnel.UpstreamOptions) {
+	if node == nil {
+		return
+	}
+
+	md := make(map[string]any, len(node.Metadata)+1)
+	for k, v := range node.Metadata {
+		md[k] = v
+	}
+	if node.Connector != nil {
+		for k, v := range node.Connector.Metadata {
+			if _, ok := md[k]; !ok {
+				md[k] = v
+			}
+		}
+	}
+	node.Metadata = md
+
+	node.Connector = &xconfig.ConnectorConfig{Type: "relay"}
+	node.Dialer = &xconfig.DialerConfig{Type: tunnel.UpstreamTransportTCP}
+
+	if peerKey != "" {
+		node.Addr = peerKey
+		node.Metadata["p2p"] = provider
+		return
+	}
+
+	up := tunnel.UpstreamOptions{}
+	if upstream != nil {
+		up = *upstream
+	}
+	up.Normalize()
+
+	node.Addr = up.Addr
+	if up.Username != "" || up.Password != "" {
+		node.Connector.Auth = &xconfig.AuthConfig{
+			Username: up.Username,
+			Password: up.Password,
+		}
+	}
+	if up.Transport == tunnel.UpstreamTransportTCP {
+		return
+	}
+	node.Dialer.Type = up.Transport
+	switch up.Transport {
+	case tunnel.UpstreamTransportTLS, tunnel.UpstreamTransportWSS:
+		// Secure is the inverse of Insecure on purpose: gost's own default is
+		// to skip verification, which is not a default anyone should get by
+		// leaving a field empty.
+		node.Dialer.TLS = &xconfig.TLSConfig{
+			Secure:     !up.Insecure,
+			ServerName: up.ServerName,
+		}
+	}
+	switch up.Transport {
+	case tunnel.UpstreamTransportWS, tunnel.UpstreamTransportWSS:
+		node.Metadata["ws.path"] = up.Path
+		if up.ServerName != "" {
+			node.Metadata["ws.host"] = up.ServerName
+		}
+	}
 }
 
 // SetRules replaces the split list in place. It is what an API rules edit uses:
@@ -368,10 +437,12 @@ func (s *tungoEntryPoint) RunContext(ctx context.Context) (err error) {
 		}
 	}()
 
-	// Without the peer there is no node to build: the chain's one hop is the link
-	// to the hub, so a peerless entrypoint has nothing to serve.
-	if s.peer == "" {
-		return errors.New("tungo entrypoint requires a peer public key")
+	// The exit is either the peer's p2p tunnel or a direct relay server, and
+	// only one of them. init checks this too; this path is the one a restored
+	// or hand-built entrypoint takes before init, and its failure is what the
+	// list reports.
+	if err := s.upstream().Validate(s.peer != ""); err != nil {
+		return err
 	}
 
 	if err = s.init(); err != nil {

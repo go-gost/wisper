@@ -523,7 +523,12 @@ review findings and fixes, deferred items/limitations.
 
 ### Task 2
 
-- Status: pending
+- Status: complete (2026-12-04)
+- Repo: `/root/code/go-gost/wisper` — commit `feat(tungo): assemble the chain node from the upstream` (the task's own commit; sha in the ledger)
+- Files changed: `tunnel/entrypoint/tungo.go` (peer checks → upstream validation in `init`/`RunContext`, node assembly → `applyUpstream`, `upstream()` helper, blank imports `dialer/tls` + `dialer/ws`), `tunnel/entrypoint/tungo_upstream_test.go` (new)
+- Tests: `go test ./tunnel/entrypoint/ -run 'TestApplyUpstream|TestTungoInit'` RED (`undefined: applyUpstream`) → GREEN; `go test ./tunnel/entrypoint/ -count=1` → ok (4.1s)
+- Review findings: none yet
+- Deferred: `TestTungoEntryPointRequiresPeer` needed no edit — its assertions are about behavior ("peer" in the message, no config, no bypass, no host), and the new message `upstream.addr is required without a peer` still satisfies them. Kept unchanged rather than rewritten.
 
 ### Task 3
 
