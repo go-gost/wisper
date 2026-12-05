@@ -224,13 +224,13 @@ git commit -m "perf: derive p2p watchdog windows from keepalive"
 ```
 
 **Implementation record（完成后填写）**
-- 日期/状态：2026-12-05 / 完成（全包 `-race` 复跑进行中）
+- 日期/状态：2026-12-05 / 完成
 - 仓库 + commit：p2p `0257f68`（perf: derive p2p watchdog windows from keepalive）
 - 实际改动文件：`internal/host/apply.go`（`keepaliveWindow` / `applyDirectWatchdog` / `applyTimeouts`）、`internal/host/host.go`（QUIC 分支）、`internal/host/relaykcp.go`（init 与注释）、`internal/host/engine.go`（`relayLiveWindow` 原子化）、`internal/host/directunderlay.go`（注释）、`internal/host/config_test.go`、`internal/host/session_death_test.go`、`internal/host/keepalive_window_test.go`（新增）
 - 测试/命令与结果：
   - `go test ./internal/host/ -run 'TestKeepaliveWindow|TestApplyDirectWatchdog|TestApplyTimeouts|TestDeathHandlerStandsDownOnStalePair' -count=1` → ok
   - `go test ./internal/host/ -count=1` → ok（353.765s）
-  - `CGO_ENABLED=1 go test -race ./internal/host/ -count=1` → 首轮 FAIL：`TestQUICModeSinkSurvivesAdapterReplacement` 2s 内未收到 sink 投递（日志无 DATA RACE）；该测试单独 `-race -count=3` → ok（1.055s）。全包 `-race` 复跑结果见 Task 3 记录。
+  - `CGO_ENABLED=1 go test -race ./internal/host/ -count=1` → 首轮 FAIL：`TestQUICModeSinkSurvivesAdapterReplacement` 2s 内未收到 sink 投递（无 DATA RACE）；该测试单独 `-race -count=3` → ok（1.055s）；全包复跑 → ok（356.577s）。判定为 `-race` 负载下的 2s 投递窗口抖动，不是本次改动引入。
 - review 发现与修复：`relayLiveWindow` 从普通 `time.Duration` 改为 `atomic.Int64`，读侧 `Load()`；`session_death_test` 同步；相关注释改成“跟随 keepalive”。
 - 遗留/限制：p2p 库默认仍为 KCP 3s/15s、QUIC 5s/15s；wisper 的 15/45 由 Task 2 显式下传。同一进程多个 host 共享这些窗口（既有约束）。
 
@@ -359,7 +359,7 @@ git commit -m "perf(p2p): default QUIC keepalive to 15s/45s"
 
 **Implementation record（完成后填写）**
 - 日期/状态：2026-12-05 / 完成
-- 仓库 + commit：wisper（本任务代码 commit；SHA 见 git log）
+- 仓库 + commit：wisper `0a1e684`（perf(p2p): default QUIC keepalive to 15s/45s）
 - 实际改动文件：`tunnel/p2p.go`、`tunnel/p2p_test.go`、`web-src/src/pages/settings-page.ts`、`web-src/src/i18n/en.ts`、`web-src/src/i18n/zh.ts`、`web/`（Vite 重建的受跟踪产物）
 - 测试/命令与结果：
   - `go test ./tunnel/ -run TestP2PTransportAndQUICConfig -count=1` → ok
