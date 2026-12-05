@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 把 p2p 隧道空闲时的保活唤醒降到 QUIC 15s/60s、直连 heartbeat 15s/30s，并让 KCP 的判死窗口随配置的 smux interval 推导，修掉“设置页调大 interval 就误判”的 bug。
+**Goal:** 把 p2p 隧道空闲时的保活唤醒降到 QUIC 15s/45s、直连 heartbeat 15s/30s，并让 KCP 的判死窗口随配置的 smux interval 推导，修掉“设置页调大 interval 就误判”的 bug。
 
-**Architecture:** `p2p/internal/host` 新增一个纯函数 `keepaliveWindow`（2× interval，地板 6s）和 `applyDirectWatchdog`（写入 heartbeat/idle 两个原子变量）；KCP 在 `applyTimeouts` 里推导三套窗口，QUIC 在 `host.New` 的 QUIC 分支里用 resolved `KeepAlive` 覆盖。wisper 侧只在 `P2PQUICConfig` 里把未设置的 QUIC keepalive/idle 显式填成 15s/60s（gost 的 p2p 库默认值保持 5s/15s 不变），并同步设置页校验/占位符。
+**Architecture:** `p2p/internal/host` 新增一个纯函数 `keepaliveWindow`（2× interval，地板 6s）和 `applyDirectWatchdog`（写入 heartbeat/idle 两个原子变量）；KCP 在 `applyTimeouts` 里推导三套窗口，QUIC 在 `host.New` 的 QUIC 分支里用 resolved `KeepAlive` 覆盖。wisper 侧只在 `P2PQUICConfig` 里把未设置的 QUIC keepalive/idle 显式填成 15s/45s（gost 的 p2p 库默认值保持 5s/15s 不变），并同步设置页校验/占位符。
 
 **Tech Stack:** Go 1.27（p2p 模块）、Kotlin/Android 无关（本次不动）、Lit/TypeScript（wisper 设置页）、p2p `internal/host` 单测 + wisper `tunnel` 单测。
 
@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - 只在 `p2p` 与 `wisper` 两个仓库改动；不碰 `x/`、`core/`。
-- p2p 是共享库：**库默认值保持不变**（QUIC 5s/15s、smux 3s/15s）；wisper 通过显式配置拿到 15/60。
+- p2p 是共享库：**库默认值保持不变**（QUIC 5s/15s、smux 3s/15s）；wisper 通过显式配置拿到 15/45。
 - KCP 默认仍 3s/15s；本次只让窗口随 interval 推导。
 - `timeout >= 2×interval` 的现有校验不放松；interval 调大时 timeout 必须同时调大。
 - 所有默认值改动必须有测试覆盖：未设置 vs 显式设置、interval=0/负值、一次丢包不误判（2× 窗口）。
@@ -24,8 +24,8 @@
 
 - **KCP interval 调到 10s 但 timeout 留空**：服务端 `resolveSmuxTimeouts` 与前端 `effTimeout < 2×effInterval` 都必须拒绝，不能静默接受。
 - **interval=0 / 负值**：推导必须回落到 3s/6s，不能产生零值或负的 ticker/window。
-- **显式 QUIC 5s/15s**：用户显式设置的值必须原样保留，不能被新的 15/60 默认覆盖。
-- **QUIC 配置块缺失/全空**：有效值必须是 15/60，设置页校验与后端一致。
+- **显式 QUIC 5s/15s**：用户显式设置的值必须原样保留，不能被新的 15/45 默认覆盖。
+- **QUIC 配置块缺失/全空**：有效值必须是 15/45，设置页校验与后端一致。
 - **15s heartbeat / 30s idle 的直连**：静默 30s 内不得被误判为死；一次保活丢失（30s 静默）也不得误杀，2× 地板要由测试钉死。
 - **老 hub 显式配置**：升级不会覆盖已存的 `keep_alive`/`idle`；发布任务必须检查 hub 配置。
 
@@ -233,7 +233,7 @@ git commit -m "perf: derive p2p watchdog windows from keepalive"
 
 ---
 
-### Task 2: wisper QUIC 有效默认 15s/60s + 设置页
+### Task 2: wisper QUIC 有效默认 15s/45s + 设置页
 
 **Files:**
 - Modify: `wisper/tunnel/p2p.go:255-335`（`defaultQUICKeepAlive/Idle`、`P2PQUICConfig` 始终显式）
@@ -243,7 +243,7 @@ git commit -m "perf: derive p2p watchdog windows from keepalive"
 
 **Interfaces:**
 - Produces: `P2PQUICConfig(nil)` / 空 P2P / 零 `QUICSettings` 返回
-  `&p2p.QUICConfig{KeepAlive: 15s, Idle: 60s}`（其余字段为 0，交给 p2p 默认）；
+  `&p2p.QUICConfig{KeepAlive: 15s, Idle: 45s}`（其余字段为 0，交给 p2p 默认）；
   显式字段覆盖默认；`Idle <= KeepAlive` 仍报错。
 - Consumes: `cfg.QUICSettings` 的字符串 duration 解析；`p2pQUICSig` 不变（仍渲染存储值）。
 
@@ -253,12 +253,12 @@ git commit -m "perf: derive p2p watchdog windows from keepalive"
 
 ```go
 got, err := P2PQUICConfig(nil)
-if err != nil || got == nil || got.KeepAlive != 15*time.Second || got.Idle != 60*time.Second {
-	t.Fatalf("P2PQUICConfig(nil) = %+v, %v; want 15s/60s", got, err)
+if err != nil || got == nil || got.KeepAlive != 15*time.Second || got.Idle != 45*time.Second {
+	t.Fatalf("P2PQUICConfig(nil) = %+v, %v; want 15s/45s", got, err)
 }
 got, err = P2PQUICConfig(&cfg.Settings{P2P: &cfg.P2PSettings{}})
-if err != nil || got == nil || got.KeepAlive != 15*time.Second || got.Idle != 60*time.Second {
-	t.Fatalf("P2PQUICConfig(unset) = %+v, %v; want 15s/60s", got, err)
+if err != nil || got == nil || got.KeepAlive != 15*time.Second || got.Idle != 45*time.Second {
+	t.Fatalf("P2PQUICConfig(unset) = %+v, %v; want 15s/45s", got, err)
 }
 ```
 
@@ -281,7 +281,7 @@ Expected: FAIL（当前未设置返回 nil）。
 - [ ] **Step 3: 改常量与 `P2PQUICConfig`**
 
 `p2p.go`：`defaultQUICKeepAlive = 15 * time.Second`，
-`defaultQUICIdle = 60 * time.Second`。
+`defaultQUICIdle = 45 * time.Second`。
 
 `P2PQUICConfig` 改为：
 
@@ -328,15 +328,15 @@ Expected: PASS。
 
 ```ts
 const effKeepAlive = keepAlive || 15;
-const effIdle = idle || 60;
+const effIdle = idle || 45;
 ```
 
 i18n 文案：
 
 - `en.ts`：`settingsQUICKeepAlive: 'Keep-alive (e.g. 15s)'`，
-  `settingsQUICIdle: 'Idle timeout (e.g. 60s)'`
+  `settingsQUICIdle: 'Idle timeout (e.g. 45s)'`
 - `zh.ts`：`settingsQUICKeepAlive: '保活（例如 15s）'`，
-  `settingsQUICIdle: '空闲超时（例如 60s）'`
+  `settingsQUICIdle: '空闲超时（例如 45s）'`
 
 - [ ] **Step 6: 前端门禁**
 
@@ -351,7 +351,7 @@ Expected: PASS。
 cd /root/code/go-gost/wisper
 git add tunnel/p2p.go tunnel/p2p_test.go \
         web-src/src/pages/settings-page.ts web-src/src/i18n/en.ts web-src/src/i18n/zh.ts
-git commit -m "perf(p2p): default QUIC keepalive to 15s/60s"
+git commit -m "perf(p2p): default QUIC keepalive to 15s/45s"
 ```
 
 **Implementation record（完成后填写）**
@@ -410,7 +410,7 @@ Expected: `dist/android/app-debug.apk`。
 - [ ] **Step 4: 升级顺序**
 
 1. 手机与 hub 两端停掉所有 p2p 隧道/入口点；
-2. hub 更新镜像；检查 hub 设置页的 QUIC keep-alive/idle 是否为 15s/60s
+2. hub 更新镜像；检查 hub 设置页的 QUIC keep-alive/idle 是否为 15s/45s
    （已存显式 5s/15s 的会被保留，需要手动改）；
 3. 手机安装 APK；
 4. 两端重新启动隧道。
@@ -426,7 +426,7 @@ adb shell dumpsys batterystats > /tmp/baseline.txt
 adb shell dumpsys netstats detail > /tmp/baseline-net.txt
 ```
 
-新值 15/60 重复同样步骤。对比 `Mobile radio active`、UID 功耗与保活包数；
+新值 15/45 重复同样步骤。对比 `Mobile radio active`、UID 功耗与保活包数；
 预期 PING+ACK 约从 24/min 降到 8/min，heartbeat 从 20/min 降到 4/min。
 
 - [ ] **Step 6: 存活检查**

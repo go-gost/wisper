@@ -1,4 +1,4 @@
-# p2p 空闲保活省电设计（QUIC 15s/60s）
+# p2p 空闲保活省电设计（QUIC 15s/45s）
 
 - 日期：2026-12-05
 - 状态：已确认（2026-12-05），待实现计划
@@ -33,7 +33,7 @@ echo 的 underlay heartbeat——**只改 QUIC keepalive 不会降低直连路�
    从每 3 秒降到每 15 秒；蜂窝/Wi-Fi 射频有真正的空闲窗口。
 2. 判死窗口随保活间隔推导，不再写死 6 秒；设置页调大 interval 不再破坏链路。
 3. 不改协议线格式，不改数据面吞吐路径，不改 Android 侧任何逻辑。
-4. 用真机 `batterystats` 做 5/15 vs 15/60 的 A/B，有数字再决定是否继续加大。
+4. 用真机 `batterystats` 做 5/15 vs 15/45 的 A/B，有数字再决定是否继续加大。
 
 ## 非目标
 
@@ -58,7 +58,7 @@ echo 的 underlay heartbeat——**只改 QUIC keepalive 不会降低直连路�
 
 ## 方案（已选 A：固定长保活）
 
-### 1. QUIC 默认 15s / 60s，只改 wisper 的有效配置
+### 1. QUIC 默认 15s / 45s，只改 wisper 的有效配置
 
 关键事实：wisper 的 `P2PQUICConfig` 在 QUIC 块未设置时返回 `nil`
 （`tunnel/p2p.go:279-286`），p2p 于是用库默认 5s/15s。**只改 wisper 的
@@ -67,20 +67,20 @@ echo 的 underlay heartbeat——**只改 QUIC keepalive 不会降低直连路�
 改法：
 
 - `wisper/tunnel/p2p.go`
-  - `defaultQUICKeepAlive = 15s`，`defaultQUICIdle = 60s`（校验用同一组值）。
-  - `P2PQUICConfig` 始终返回显式 `KeepAlive: 15s, Idle: 60s`，用户设置的字段
+  - `defaultQUICKeepAlive = 15s`，`defaultQUICIdle = 45s`（校验用同一组值）。
+  - `P2PQUICConfig` 始终返回显式 `KeepAlive: 15s, Idle: 45s`，用户设置的字段
     覆盖它们；不再因空块返回 nil。这样 wisper 的两端（手机 + hub）都拿到
-    15/60，而 gost 仍走 p2p 的 5/15。
+    15/45，而 gost 仍走 p2p 的 5/15。
 - `p2p` 库默认值不变（`apply.go:58-59`）。
 - **基线怎么测**：并行对比的基线（QUIC 5/15 + heartbeat 3/6）用**升级前的
-  构建**跑，升级后再测 15/60；不给生产代码加 heartbeat override 开关。
+  构建**跑，升级后再测 15/45；不给生产代码加 heartbeat override 开关。
   若升级后还要复测 5/15，用把常量改回旧值的临时 dev 构建，不把测试旋钮
   留在发布版里。
 - `wisper/web-src/src/pages/settings-page.ts`
-  - `effKeepAlive = keepAlive || 15`，`effIdle = idle || 60`（第 394-395 行附近）。
-  - 输入框占位符/i18n 示例文案从 5s/15s 改为 15s/60s（`i18n/en.ts:215-216`，
+  - `effKeepAlive = keepAlive || 15`，`effIdle = idle || 45`（第 394-395 行附近）。
+  - 输入框占位符/i18n 示例文案从 5s/15s 改为 15s/45s（`i18n/en.ts:215-216`，
     `i18n/zh.ts:208-209`）。
-- `tunnel/p2p_test.go:650-655` 的 "未设置返回 nil" 断言改为断言 15/60。
+- `tunnel/p2p_test.go:650-655` 的 "未设置返回 nil" 断言改为断言 15/45。
 - `p2pQUICSig` 仍渲染存储值：进程升级时会重启，签名不需要包含 effective
   default；如果用户显式改了值，签名照旧触发 host 重建。
 
@@ -129,14 +129,14 @@ p2p `applyTimeouts` 在应用 smux interval 时，同步推导：
 
 - 设置保存 → `p2pHostSig` 变化 → `teardownLocked` → 下次 acquire 用新值重建
   host（`tunnel/p2p_host.go:455-520`）。
-- QUIC 15/60 是 host 级，重建后现有 pair 用新配置重连一次；这是设置保存已有
+- QUIC 15/45 是 host 级，重建后现有 pair 用新配置重连一次；这是设置保存已有
   的行为，不新增切换逻辑。
 - hub 的 `wisper.yaml` 若已经存了显式 `keep_alive: 5s` / `idle: 15s`，默认值
-  不会覆盖它；升级后必须在 hub 设置页确认/改成 15s/60s（或清空）。
+  不会覆盖它；升级后必须在 hub 设置页确认/改成 15s/45s（或清空）。
 
 ## 风险与代价
 
-- **空闲判死变慢**：直连静默 6s→30s；QUIC relay-only 的 idle 15s→60s。
+- **空闲判死变慢**：直连静默 6s→30s；QUIC relay-only 的 idle 15s→45s。
   半死/抖动场景的恢复会晚 2–4 倍。需用 24h 真机空闲与断流场景验证。
 - **直连回退变慢**：直连死掉后要 ~30s 才回 relay；在此期间 QUIC 会在死路径上
   重传。若真机观察明显，整档退到 heartbeat 10s / idle 20s（不要只把 idle
@@ -153,7 +153,7 @@ p2p `applyTimeouts` 在应用 smux interval 时，同步推导：
    `web` typecheck/build。
 2. **真机 A/B**（同一手机、同一位置、屏幕熄灭、隧道空闲、无其它流量）：
    - 基线：**升级前的构建**，QUIC 5s/15s + heartbeat 3s/6s；
-   - 新值：QUIC 15s/60s + heartbeat 15s/30s；
+   - 新值：QUIC 15s/45s + heartbeat 15s/30s；
    - 每次 ≥1h，`dumpsys batterystats --reset` 前后对比
      `Mobile radio active`、UID 功耗、`dumpsys netstats detail` 的包数；
      预期保活包数约降到 1/3（PING+ACK 从 ~24/min 降到 ~8/min），
@@ -161,8 +161,7 @@ p2p `applyTimeouts` 在应用 smux interval 时，同步推导：
 3. **存活**：24h 空闲不出现 `relay path silent`/session rebuild 刷屏；
    直连/relay 路径不反复降级；亮屏发一次流量（HTTP + 大文件）正常；
    手机通知（FCM 等）在空闲时仍能到达。
-4. **回退门槛**：若 24h 内出现断流/重连回归，把两侧降到 10s/45s
-   （KCP 窗口推导已保证安全），再观察。
+4. **回退门槛**：若 24h 内出现断流/重连回归，把 QUIC 降到 10s/30s（KCP 默认仍是 3s/15s，窗口推导已保证调大安全），再观察。
 
 ## 发布顺序
 
@@ -172,8 +171,8 @@ p2p `applyTimeouts` 在应用 smux interval 时，同步推导：
    时存在，停掉后升级两端再启动，就不会出现新端 15s PING 撞旧端 15s idle
    的窗口。若必须保持隧道在线，接受升级期间的一次超时重连/黑洞，不要两端
    分几天升级。
-4. pi hub 更新镜像；检查 hub 的 QUIC 配置是否为 15/60。
-5. 手机装 APK；先在旧构建上跑 5/15 基线（若之前没测），再切 15/60，
+4. pi hub 更新镜像；检查 hub 的 QUIC 配置是否为 15/45。
+5. 手机装 APK；先在旧构建上跑 5/15 基线（若之前没测），再切 15/45，
    按上面的 A/B 测。
 6. 稳定后再讨论是否升到 30s/90s 或把 KCP 默认也改掉。
 
@@ -181,7 +180,7 @@ p2p `applyTimeouts` 在应用 smux interval 时，同步推导：
 
 - Task 1（p2p）：`applyDirectWatchdog` + KCP 窗口推导 + 相关测试更新；
   确保 interval=3s 时所有默认值/测试不变。
-- Task 2（wisper）：QUIC 有效默认 15/60、`P2PQUICConfig` 始终显式、
+- Task 2（wisper）：QUIC 有效默认 15/45、`P2PQUICConfig` 始终显式、
   设置页校验/占位符/i18n、测试更新。
 - Task 3（验证/发布）：p2p tag → wisper bump → hub/APK → 真机 A/B 记录。
 
