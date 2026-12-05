@@ -5,7 +5,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.Network
@@ -17,7 +20,9 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
+import android.os.PowerManager
 import android.util.Log
+import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -45,6 +50,12 @@ class WisperService : Service() {
         private const val NOTIFICATION_ID = 1
         private const val VPN_NOTIFICATION_ID = 2
         private const val POLL_INTERVAL_MS = 2000L
+        // This cadence only buys anything while the rate text can be read: with
+        // the screen off the notification is not visible, and with battery saver
+        // on the system is asking for less. The VPN decision tolerates both —
+        // arming and the screen-on kick poll immediately.
+        private const val POWER_SAVE_POLL_INTERVAL_MS = 10_000L
+        private const val SCREEN_OFF_POLL_INTERVAL_MS = 15_000L
         // How long an armed (but unclaimed) device is held before it expires:
         // longer than the UI's own 20s arm wait, so a start that is in flight
         // is never cut off, short enough that an abandoned arm releases.
@@ -67,9 +78,77 @@ class WisperService : Service() {
     private val pollHandler = Handler(pollThread.looper)
     private val pollRunnable = object : Runnable {
         override fun run() {
-            fetchAndUpdateNotification()
-            ensureVpn()
-            pollHandler.postDelayed(this, POLL_INTERVAL_MS)
+            pollOnce()
+            pollHandler.postDelayed(this, nextPollIntervalMs())
+        }
+    }
+
+    /**
+     * One poll tick: fetch the stats once and feed both users — the
+     * notification's rate text and the VPN decision. `/api/stats` already
+     * carries each entrypoint's status and options, so the old second request
+     * to `/api/entrypoints` is gone.
+     */
+    private fun pollOnce() {
+        val body = httpGet("/api/stats")
+        if (body == null) {
+            Log.w(TAG, "stats fetch failed, skipping tick")
+            return
+        }
+        val stats = try {
+            JSONObject(body)
+        } catch (e: Exception) {
+            Log.w(TAG, "stats parse failed, skipping tick", e)
+            return
+        }
+        try {
+            updateNotificationFrom(stats)
+        } catch (e: Exception) {
+            Log.w(TAG, "stats notification failed", e)
+        }
+        ensureVpn(stats)
+    }
+
+    /** Slower cadence when nothing can see the notification. */
+    private fun nextPollIntervalMs(): Long = when {
+        !isInteractive() -> SCREEN_OFF_POLL_INTERVAL_MS
+        isPowerSaveMode() -> POWER_SAVE_POLL_INTERVAL_MS
+        else -> POLL_INTERVAL_MS
+    }
+
+    private fun isInteractive(): Boolean =
+        getSystemService(PowerManager::class.java)?.isInteractive ?: true
+
+    private fun isPowerSaveMode(): Boolean =
+        getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
+
+    // ---------------------------------------------------------------
+    // Screen watch: refresh immediately when the notification becomes readable
+    // ---------------------------------------------------------------
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_SCREEN_ON) kickVpn()
+        }
+    }
+
+    private fun startScreenWatch() {
+        try {
+            ContextCompat.registerReceiver(
+                this,
+                screenReceiver,
+                IntentFilter(Intent.ACTION_SCREEN_ON),
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "register screen receiver failed", e)
+        }
+    }
+
+    private fun stopScreenWatch() {
+        try {
+            unregisterReceiver(screenReceiver)
+        } catch (e: Exception) {
+            // Not registered: nothing to undo.
         }
     }
 
@@ -112,9 +191,9 @@ class WisperService : Service() {
         kickVpn()
     }
 
-    /** Runs the VPN step now instead of waiting for the next poll tick. */
+    /** Runs a poll now instead of waiting for the next tick. */
     fun kickVpn() {
-        pollHandler.post { ensureVpn() }
+        pollHandler.post { pollOnce() }
     }
 
     /** Whether a device is up — what the UI waits for before creating its entrypoint. */
@@ -130,20 +209,15 @@ class WisperService : Service() {
      * where an uncaught exception takes the whole service (and the backend with
      * it) down.
      */
-    private fun ensureVpn() {
+    private fun ensureVpn(stats: JSONObject) {
         try {
-            // A failed fetch must skip the tick, not release the VPN: httpGet
-            // returns null when the backend is briefly unreachable, and
-            // treating that as "nothing wants a device" released and
+            // A failed fetch already skipped the tick in pollOnce: treating an
+            // unreachable backend as "nothing wants a device" released and
             // re-established the VPN around a running entrypoint — whose dup'd
             // fd then pointed at the destroyed interface while the system
             // routed new packets to the rebuilt one (2026-10-07真机直连黑洞).
-            val entrypointsBody = httpGet("/api/entrypoints")
-            if (entrypointsBody == null) {
-                Log.w(TAG, "entrypoints fetch failed, skipping VPN tick")
-                return
-            }
-            val running = findRunningDeviceEntrypoint(entrypointsBody)?.optJSONObject("options")
+            val running = findRunningDeviceEntrypoint(stats.optJSONArray("entrypoints"))
+                ?.optJSONObject("options")
 
             // An arm that predates a takeover is stale: its device was taken
             // from under it, so re-establishing from it would race the app the
@@ -238,6 +312,10 @@ class WisperService : Service() {
     /** The permission nudge is posted once, not on every poll. */
     private var vpnNudged = false
 
+    /** The texts last posted, so an unchanged tick skips the notify call. */
+    private var lastRateText: String? = null
+    private var lastTotalText: String? = null
+
     // ---------------------------------------------------------------
     // Binder — exposes service state to bound activities
     // ---------------------------------------------------------------
@@ -302,6 +380,7 @@ class WisperService : Service() {
         }
 
         startNetworkWatch()
+        startScreenWatch()
 
         // Start periodic stats polling on background thread
         pollHandler.postDelayed(pollRunnable, POLL_INTERVAL_MS)
@@ -404,6 +483,7 @@ class WisperService : Service() {
     override fun onDestroy() {
         Log.i(TAG, "onDestroy")
         stopNetworkWatch()
+        stopScreenWatch()
         pollHandler.removeCallbacks(pollRunnable)
         pollThread.quitSafely()
         // The backend is stopping, so nothing will read the device again: the
@@ -456,6 +536,11 @@ class WisperService : Service() {
     }
 
     private fun updateNotification(rateText: String, totalText: String) {
+        // Idle ticks produce the same text: skip the system-UI call entirely
+        // rather than re-posting an unchanged notification every two seconds.
+        if (rateText == lastRateText && totalText == lastTotalText) return
+        lastRateText = rateText
+        lastTotalText = totalText
         val nm = getSystemService(NotificationManager::class.java)
         nm.notify(NOTIFICATION_ID, buildNotification(rateText, totalText))
     }
@@ -463,36 +548,33 @@ class WisperService : Service() {
     // ---------------------------------------------------------------
     // Stats fetching
     // ---------------------------------------------------------------
-    private fun fetchAndUpdateNotification() {
-        try {
-            val body = httpGet("/api/stats") ?: return
+    private fun updateNotificationFrom(stats: JSONObject) {
+        // A screen-off notification is not readable; the screen-on kick polls
+        // immediately, so skip the work (and the system-UI call) until then.
+        if (!isInteractive()) return
 
-            val json = JSONObject(body)
-            val (totalInRate, totalOutRate) = sumRates(json.optJSONArray("tunnels"))
-            val (epInRate, epOutRate) = sumRates(json.optJSONArray("entrypoints"))
-            val (totalInBytes, totalOutBytes) = sumBytes(json.optJSONArray("tunnels"))
-            val (epInBytes, epOutBytes) = sumBytes(json.optJSONArray("entrypoints"))
+        val (totalInRate, totalOutRate) = sumRates(stats.optJSONArray("tunnels"))
+        val (epInRate, epOutRate) = sumRates(stats.optJSONArray("entrypoints"))
+        val (totalInBytes, totalOutBytes) = sumBytes(stats.optJSONArray("tunnels"))
+        val (epInBytes, epOutBytes) = sumBytes(stats.optJSONArray("entrypoints"))
 
-            val combinedInRate = totalInRate + epInRate
-            val combinedOutRate = totalOutRate + epOutRate
-            val combinedInBytes = totalInBytes + epInBytes
-            val combinedOutBytes = totalOutBytes + epOutBytes
+        val combinedInRate = totalInRate + epInRate
+        val combinedOutRate = totalOutRate + epOutRate
+        val combinedInBytes = totalInBytes + epInBytes
+        val combinedOutBytes = totalOutBytes + epOutBytes
 
-            val rateText = String.format(
-                "↑ %s/s  ↓ %s/s",
-                formatBytes(combinedInRate),
-                formatBytes(combinedOutRate)
-            )
-            val totalText = String.format(
-                "↑ %s  ↓ %s",
-                formatBytes(combinedInBytes),
-                formatBytes(combinedOutBytes)
-            )
+        val rateText = String.format(
+            "↑ %s/s  ↓ %s/s",
+            formatBytes(combinedInRate),
+            formatBytes(combinedOutRate)
+        )
+        val totalText = String.format(
+            "↑ %s  ↓ %s",
+            formatBytes(combinedInBytes),
+            formatBytes(combinedOutBytes)
+        )
 
-            updateNotification(rateText, totalText)
-        } catch (e: Exception) {
-            Log.w(TAG, "stats poll failed", e)
-        }
+        updateNotification(rateText, totalText)
     }
 
     /** GETs a backend path, or null when the backend is not answering. */
@@ -521,18 +603,16 @@ class WisperService : Service() {
     // VPN establishment
     // ---------------------------------------------------------------
 
-    /** The first *running* device entrypoint (tun or tungo) in an
-     *  /api/entrypoints body, if any: the VPN exists to serve one, so a stopped
+    /** The first *running* device entrypoint (tun or tungo) in a /api/stats
+     *  "entrypoints" array, if any: the VPN exists to serve one, so a stopped
      *  or failed entrypoint — or one of a type that has no device — must not
      *  hold it up. A restored entrypoint counts as running from the moment it
      *  is listed: it is waiting for this app's device, not the other way
      *  round. */
-    internal fun findRunningDeviceEntrypoint(body: String): JSONObject? {
-        // The list endpoints answer a bare array — the {"entrypoints": …} shape
-        // is /api/stats's, not this one's.
-        val arr = JSONArray(body)
-        for (i in 0 until arr.length()) {
-            val ep = arr.optJSONObject(i) ?: continue
+    internal fun findRunningDeviceEntrypoint(entrypoints: JSONArray?): JSONObject? {
+        if (entrypoints == null) return null
+        for (i in 0 until entrypoints.length()) {
+            val ep = entrypoints.optJSONObject(i) ?: continue
             if (isDeviceHolderType(ep.optString("type")) && ep.optString("status") == "running") return ep
         }
         return null
@@ -548,6 +628,10 @@ class WisperService : Service() {
         if (vpnPromoted) return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
         vpnPromoted = true
+        // The promotion posts its own text; forget what was posted before so
+        // the next tick repaints the rates even if they are unchanged.
+        lastRateText = null
+        lastTotalText = null
         try {
             startForeground(
                 NOTIFICATION_ID,
