@@ -454,14 +454,14 @@ git commit -m "chore: record p2p idle power verification"
 ```
 
 **Implementation record（完成后填写）**
-- 日期/状态：2026-12-05 / 部分完成（Step 1–3 已做；hub/安装/A-B 待做）
-- 仓库 + commit/tag：p2p `v0.15.13` @ `0257f68`（已 push）；wisper bump `93eb497`
+- 日期/状态：2026-12-05 / 部署完成；真机 A/B 未做（手机在活跃使用，干净基线需要两端回旧版）
+- 仓库 + commit/tag：p2p `v0.15.13` @ `0257f68`（已 push）；wisper `93eb497` + `0ba271b` 已 push 到 origin/main
 - 实际改动文件：`wisper/go.mod`、`wisper/go.sum`（p2p v0.15.12 → v0.15.13）；本地产物 `dist/android/app-debug.apk`（未跟踪）
-- 测试/命令与结果：
-  - `git push origin main && git push origin v0.15.13` → 成功
-  - `go get github.com/go-gost/p2p@v0.15.13 && go mod tidy` → upgraded
-  - `go test ./tunnel/ -count=1` → ok（44.788s）
-  - `go build ./...` → ok
-  - `docker build --network host -f android/Dockerfile.apk --target apk ...` → APK 74MB，版本 `1.12.1-dev.261205-1838`，内含 p2p v0.15.13
-- review 发现与修复：首次 APK 构建拉 `node:22` metadata 超时，重试成功。
-- 遗留/限制：hub 镜像更新（需要 wisper push/CI 或本地构建）、手机安装与真机 `batterystats` A/B 未做；当前 `adb devices` 无设备。
+- 部署/验证：
+  - CI run `47513150048` 四项全绿，`gogost/wisper:latest` 已更新；hub `docker compose pull && up -d` 后 `/api/version` = `1.12.2-dev`
+  - 手机：`192.168.100.8:38185` 无线 adb；本地 APK 用受信任 debug key 重签（`39C3DF…`），`adb install -r -d` 增量安装成功，保留 app 数据；版本 `1.12.1-dev.261205-1838`
+  - 手机 `tungo` entrypoint 自动恢复为 running；`tun0=10.10.100.250/24`；两端 doctor `transport: quic`，peer `quic path: direct`、`state: up`
+  - `go test ./tunnel/ -count=1` → ok（44.788s）；`go build ./...` → ok
+  - `docker build --network host -f android/Dockerfile.apk --target apk ...` → APK 74MB（构建前）；首次拉 `node:22` metadata 超时，重试成功
+- review 发现与修复：Gradle debug key 与设备信任 key 不同；按 `keys/wisper/README.md` 用 `sign-only.sh` 重签，install 才成功。
+- 遗留/限制：**1h batterystats A/B 未做**——手机当时在跑真实流量（doctor 有 29 streams），且基线需要 hub+手机同时回旧版；建议在手机空闲窗口做，或先两端回滚到 `gogost/wisper` 旧 digest + 旧 APK 再测。24h 存活观察也待做。
