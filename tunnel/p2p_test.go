@@ -647,11 +647,19 @@ func TestP2PTransportAndQUICConfig(t *testing.T) {
 	if got := P2PTransport(&cfg.Settings{P2P: &cfg.P2PSettings{Transport: "quic"}}); got != "quic" {
 		t.Fatalf("P2PTransport(quic) = %q", got)
 	}
-	if got, err := P2PQUICConfig(nil); got != nil || err != nil {
-		t.Fatalf("P2PQUICConfig(nil) = %+v, %v", got, err)
+	if got, err := P2PQUICConfig(nil); err != nil || got == nil ||
+		got.KeepAlive != 15*time.Second || got.Idle != 45*time.Second {
+		t.Fatalf("P2PQUICConfig(nil) = %+v, %v; want 15s/45s", got, err)
 	}
-	if got, err := P2PQUICConfig(&cfg.Settings{P2P: &cfg.P2PSettings{}}); got != nil || err != nil {
-		t.Fatalf("P2PQUICConfig(unset) = %+v, %v", got, err)
+	if got, err := P2PQUICConfig(&cfg.Settings{P2P: &cfg.P2PSettings{}}); err != nil || got == nil ||
+		got.KeepAlive != 15*time.Second || got.Idle != 45*time.Second {
+		t.Fatalf("P2PQUICConfig(unset) = %+v, %v; want 15s/45s", got, err)
+	}
+	if got, err := P2PQUICConfig(&cfg.Settings{P2P: &cfg.P2PSettings{QUIC: &cfg.QUICSettings{
+		KeepAlive: "5s", Idle: "15s",
+	}}}); err != nil || got == nil ||
+		got.KeepAlive != 5*time.Second || got.Idle != 15*time.Second {
+		t.Fatalf("P2PQUICConfig(explicit) = %+v, %v; want 5s/15s kept", got, err)
 	}
 
 	s := &cfg.Settings{P2P: &cfg.P2PSettings{QUIC: &cfg.QUICSettings{

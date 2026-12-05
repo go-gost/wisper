@@ -390,8 +390,8 @@ export class SettingsPage extends LitElement {
     if (handshake !== null && (Number.isNaN(handshake) || handshake < 0)) {
       return t('settingsDurationInvalid', { field: t('settingsQUICHandshake') });
     }
-    const effKeepAlive = keepAlive || 5;
-    const effIdle = idle || 15;
+    const effKeepAlive = keepAlive || 15;
+    const effIdle = idle || 45;
     if (effIdle <= effKeepAlive) {
       return t('settingsQUICIdleInvalid');
     }

@@ -252,11 +252,13 @@ func P2PFaults(s *cfg.Settings) *p2p.FaultsConfig {
 	return s.P2P.Faults
 }
 
-// QUIC defaults, mirrored from p2p so validation here rejects the same
-// combinations p2p would reject when it builds the host.
+// QUIC defaults and limits. The keepalive/idle values are wisper's mobile
+// power defaults, not p2p's library defaults (5s/15s): P2PQUICConfig always
+// passes them explicitly. The limits mirror p2p so validation here rejects the
+// same combinations p2p would reject when it builds the host.
 const (
-	defaultQUICKeepAlive         = 5 * time.Second
-	defaultQUICIdle              = 15 * time.Second
+	defaultQUICKeepAlive         = 15 * time.Second
+	defaultQUICIdle              = 45 * time.Second
 	maxQUICRelayBatchBytes       = 64 * 1024
 	minQUICMTU                   = 1200
 	defaultSmuxKeepAliveInterval = 3 * time.Second
@@ -273,34 +275,42 @@ func P2PTransport(s *cfg.Settings) string {
 }
 
 // P2PQUICConfig converts the UI's string-valued QUIC block into the p2p form.
-// Nil means "use p2p's defaults". The returned config carries only the values
-// the user set; p2p fills the rest. Validation mirrors p2p's documented limits
-// so an invalid save fails before it can break the next host build.
+// The keepalive and idle timeout are always explicit, even when the block is
+// absent: wisper's shipped defaults (15s/45s) are a mobile power choice, while
+// p2p's own defaults (5s/15s) stay what gost and other library users get.
+// Fields the user set override these; zero/blank keeps the default. Validation
+// mirrors p2p's documented limits so an invalid save fails before it can break
+// the next host build.
 func P2PQUICConfig(s *cfg.Settings) (*p2p.QUICConfig, error) {
-	if s == nil || s.P2P == nil || s.P2P.QUIC == nil {
-		return nil, nil
-	}
-	q := s.P2P.QUIC
-	if *q == (cfg.QUICSettings{}) {
-		return nil, nil
-	}
-
 	conf := &p2p.QUICConfig{
-		MTU:             q.MTU,
-		RelayBatchBytes: q.RelayBatchBytes,
+		KeepAlive: defaultQUICKeepAlive,
+		Idle:      defaultQUICIdle,
 	}
-	var err error
-	if conf.RelayFlush, err = parseOptionalDuration(q.RelayFlush); err != nil {
-		return nil, fmt.Errorf("quic relay_flush: %w", err)
-	}
-	if conf.KeepAlive, err = parseOptionalDuration(q.KeepAlive); err != nil {
-		return nil, fmt.Errorf("quic keep_alive: %w", err)
-	}
-	if conf.Idle, err = parseOptionalDuration(q.Idle); err != nil {
-		return nil, fmt.Errorf("quic idle: %w", err)
-	}
-	if conf.HandshakeTimeout, err = parseOptionalDuration(q.HandshakeTimeout); err != nil {
-		return nil, fmt.Errorf("quic handshake_timeout: %w", err)
+	if s != nil && s.P2P != nil && s.P2P.QUIC != nil {
+		q := s.P2P.QUIC
+		conf.MTU = q.MTU
+		conf.RelayBatchBytes = q.RelayBatchBytes
+		var err error
+		if conf.RelayFlush, err = parseOptionalDuration(q.RelayFlush); err != nil {
+			return nil, fmt.Errorf("quic relay_flush: %w", err)
+		}
+		keepAlive, err := parseOptionalDuration(q.KeepAlive)
+		if err != nil {
+			return nil, fmt.Errorf("quic keep_alive: %w", err)
+		}
+		if keepAlive != 0 {
+			conf.KeepAlive = keepAlive
+		}
+		idle, err := parseOptionalDuration(q.Idle)
+		if err != nil {
+			return nil, fmt.Errorf("quic idle: %w", err)
+		}
+		if idle != 0 {
+			conf.Idle = idle
+		}
+		if conf.HandshakeTimeout, err = parseOptionalDuration(q.HandshakeTimeout); err != nil {
+			return nil, fmt.Errorf("quic handshake_timeout: %w", err)
+		}
 	}
 
 	if conf.MTU != 0 && conf.MTU < minQUICMTU {
@@ -318,16 +328,8 @@ func P2PQUICConfig(s *cfg.Settings) (*p2p.QUICConfig, error) {
 	if conf.Idle < 0 {
 		return nil, errors.New("quic idle must be positive")
 	}
-	idle := conf.Idle
-	if idle == 0 {
-		idle = defaultQUICIdle
-	}
-	keepAlive := conf.KeepAlive
-	if keepAlive == 0 {
-		keepAlive = defaultQUICKeepAlive
-	}
-	if idle <= keepAlive {
-		return nil, fmt.Errorf("quic idle (%s) must exceed keep_alive (%s)", idle, keepAlive)
+	if conf.Idle <= conf.KeepAlive {
+		return nil, fmt.Errorf("quic idle (%s) must exceed keep_alive (%s)", conf.Idle, conf.KeepAlive)
 	}
 	if conf.HandshakeTimeout < 0 {
 		return nil, errors.New("quic handshake_timeout must be positive")
