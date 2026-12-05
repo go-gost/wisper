@@ -454,13 +454,14 @@ git commit -m "chore: record p2p idle power verification"
 ```
 
 **Implementation record（完成后填写）**
-- 日期/状态：2026-12-05 / 部分完成（Step 1–2 已做；hub/APK/A-B 待做）
-- 仓库 + commit/tag：p2p `v0.15.13` @ `0257f68`（已 push）；wisper bump commit（本 commit）
-- 实际改动文件：`wisper/go.mod`、`wisper/go.sum`（p2p v0.15.12 → v0.15.13）
+- 日期/状态：2026-12-05 / 部分完成（Step 1–3 已做；hub/安装/A-B 待做）
+- 仓库 + commit/tag：p2p `v0.15.13` @ `0257f68`（已 push）；wisper bump `93eb497`
+- 实际改动文件：`wisper/go.mod`、`wisper/go.sum`（p2p v0.15.12 → v0.15.13）；本地产物 `dist/android/app-debug.apk`（未跟踪）
 - 测试/命令与结果：
   - `git push origin main && git push origin v0.15.13` → 成功
   - `go get github.com/go-gost/p2p@v0.15.13 && go mod tidy` → upgraded
   - `go test ./tunnel/ -count=1` → ok（44.788s）
   - `go build ./...` → ok
-- review 发现与修复：无。
-- 遗留/限制：hub 镜像更新、APK 安装与真机 `batterystats` A/B 未做；手机当前未连接 adb，hub 需要 wisper push/CI 镜像或本地构建。Task 3 的 Step 4–6 待执行。
+  - `docker build --network host -f android/Dockerfile.apk --target apk ...` → APK 74MB，版本 `1.12.1-dev.261205-1838`，内含 p2p v0.15.13
+- review 发现与修复：首次 APK 构建拉 `node:22` metadata 超时，重试成功。
+- 遗留/限制：hub 镜像更新（需要 wisper push/CI 或本地构建）、手机安装与真机 `batterystats` A/B 未做；当前 `adb devices` 无设备。
