@@ -195,6 +195,7 @@ func (s *tungoEntryPoint) init() error {
 			Chain: s.opts.Name,
 			Metadata: map[string]any{
 				"sniffing":          true,
+				"sniffing.udp":      true,
 				"sniffing.timeout":  time.Second,
 				"sniffing.fallback": true,
 			},

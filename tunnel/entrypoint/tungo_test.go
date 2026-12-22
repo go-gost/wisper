@@ -177,6 +177,11 @@ func TestTungoEntryPointServiceConfig(t *testing.T) {
 	if got := svc.Handler.Metadata["sniffing"]; got != true {
 		t.Errorf("handler metadata sniffing = %v, want true", got)
 	}
+	// UDP has no Host header or TLS record of its own: QUIC Initial datagrams
+	// carry the ClientHello SNI, and only UDP sniffing makes the chain see it.
+	if got := svc.Handler.Metadata["sniffing.udp"]; got != true {
+		t.Errorf("handler metadata sniffing.udp = %v, want true", got)
+	}
 	if got := svc.Handler.Metadata["sniffing.timeout"]; got != time.Second {
 		t.Errorf("handler metadata sniffing.timeout = %v, want %v", got, time.Second)
 	}
