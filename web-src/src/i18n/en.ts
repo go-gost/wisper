@@ -302,6 +302,7 @@ const en: Record<string, string> = {
   requestsNoMatches: 'No matching requests',
   requestsTunnel: 'Tunnel',
   requestsDirect: 'Direct',
+  requestsUDP: 'UDP',
   requestsAddRule: 'Add to rules',
   requestsRemoveRule: 'Remove from rule',
   requestsAddRuleFor: 'Add to rules: {destination}',

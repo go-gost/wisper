@@ -618,7 +618,7 @@ test('filters requests by destination search across hosts, IPs, and ports', asyn
   await expect(rows).toHaveCount(4);
 });
 
-test('filters by direct, tunneled and error state and combines with the search', async ({ page }) => {
+test('filters by direct, tunneled, UDP and error state and combines with the search', async ({ page }) => {
   await mockEntrypoint(page);
   await page.goto(REQUESTS);
 
@@ -627,9 +627,11 @@ test('filters by direct, tunneled and error state and combines with the search',
   const all = requestsPage.getByRole('radio', { name: 'All', exact: true });
   const direct = requestsPage.getByRole('radio', { name: 'Direct', exact: true });
   const tunneled = requestsPage.getByRole('radio', { name: 'Tunnel', exact: true });
+  const udp = requestsPage.getByRole('radio', { name: 'UDP', exact: true });
   const errors = requestsPage.getByRole('radio', { name: 'Error', exact: true });
   const directChip = requestsPage.locator('.filter-chip').filter({ hasText: 'Direct' });
   const tunneledChip = requestsPage.locator('.filter-chip').filter({ hasText: 'Tunnel' });
+  const udpChip = requestsPage.locator('.filter-chip').filter({ hasText: 'UDP' });
   const errorsChip = requestsPage.locator('.filter-chip').filter({ hasText: 'Error' });
   const allChip = requestsPage.locator('.filter-chip').filter({ hasText: 'All' });
   const search = requestsPage.getByRole('searchbox', { name: 'Search destination' });
@@ -648,6 +650,12 @@ test('filters by direct, tunneled and error state and combines with the search',
   await expect(rows.nth(0)).toContainText('api.example.com');
   await expect(rows.nth(1)).toContainText('198.51.100.53:5353');
 
+  await udpChip.click();
+  await expect(udp).toBeChecked();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('198.51.100.53:5353');
+  await expect(requestsPage.locator('.requests-count')).toHaveText('Showing 1 of 4');
+
   await errorsChip.click();
   await expect(errors).toBeChecked();
   await expect(rows).toHaveCount(1);
@@ -661,11 +669,19 @@ test('filters by direct, tunneled and error state and combines with the search',
   await search.fill('198.51.100');
   await expect(rows).toHaveCount(1);
 
-  await allChip.click();
-  await expect(all).toBeChecked();
-  await expect(rows).toHaveCount(2);
+  await udpChip.click();
+  await expect(udp).toBeChecked();
+  await expect(rows).toHaveCount(1);
+
+  await search.fill('192.0.2');
+  await expect(rows).toHaveCount(0);
+  await expect(requestsPage.locator('.requests-no-matches')).toHaveText('No matching requests');
 
   await search.fill('');
+  await expect(rows).toHaveCount(1);
+
+  await allChip.click();
+  await expect(all).toBeChecked();
   await expect(rows).toHaveCount(4);
 });
 

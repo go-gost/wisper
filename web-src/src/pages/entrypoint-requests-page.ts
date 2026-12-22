@@ -17,6 +17,7 @@ const FILTERS = [
   { value: 'all', label: 'requestsFilterAll' },
   { value: 'direct', label: 'requestsDirect' },
   { value: 'tunneled', label: 'requestsTunnel' },
+  { value: 'udp', label: 'requestsUDP' },
   { value: 'error', label: 'requestsFlowError' },
 ] as const;
 
@@ -146,6 +147,8 @@ export class EntrypointRequestsPage extends LitElement {
         return !request.tunneled;
       case 'tunneled':
         return request.tunneled;
+      case 'udp':
+        return request.network.trim().toLowerCase() === 'udp';
       case 'error':
         return request.err !== '';
       default:

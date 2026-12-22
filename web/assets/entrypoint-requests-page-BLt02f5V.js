@@ -1,4 +1,4 @@
-import{a as z,G as C,c as i,C as P,b as n,A as c,i as I,t as S}from"./index-C1u5DF0b.js";import{a as b,h as D,i as F,n as k,r as h}from"./format-CllA7OqQ.js";import{i as u}from"./app-scaffold-CYCHSBlY.js";import{a as x,b as w,c as $}from"./entrypoint-request-BJdL8PIp.js";var H=Object.defineProperty,L=Object.getOwnPropertyDescriptor,d=(e,t,r,a)=>{for(var s=a>1?void 0:a?L(t,r):t,p=e.length-1,o;p>=0;p--)(o=e[p])&&(s=(a?o(t,r,s):o(s))||s);return a&&s&&H(t,r,s),s};const j=2e3,K=200,M=[{value:"all",label:"requestsFilterAll"},{value:"direct",label:"requestsDirect"},{value:"tunneled",label:"requestsTunnel"},{value:"error",label:"requestsFlowError"}];let l=class extends z{constructor(){super(...arguments),this.parentType="",this.parentId="",this._requests=[],this._entrypoint=null,this._error="",this._auto=!0,this._loading=!1,this._pageHidden=document.visibilityState!=="visible",this._savingKey="",this._rowErrors=new Map,this._expanded=new Set,this._query="",this._filter="all",this._backend=new C,this._timer=null,this._connected=!1,this._activeId="",this._loadToken=0,this._onVisibilityChange=()=>{this._pageHidden=document.visibilityState!=="visible",this._configurePolling(),!this._pageHidden&&this._auto&&this._load()}}connectedCallback(){super.connectedCallback(),this._connected=!0,this._activeId=this.parentId,this._pageHidden=document.visibilityState!=="visible",document.addEventListener("visibilitychange",this._onVisibilityChange),this._configurePolling(),this._load()}disconnectedCallback(){this._connected=!1,document.removeEventListener("visibilitychange",this._onVisibilityChange),this._clearTimer(),super.disconnectedCallback()}updated(e){!e.has("parentId")||!this._connected||this.parentId===this._activeId||(this._activeId=this.parentId,this._loadToken+=1,this._requests=[],this._entrypoint=null,this._error="",this._loading=!1,this._savingKey="",this._rowErrors=new Map,this._expanded=new Set,this._query="",this._filter="all",this._configurePolling(),this._load())}_clearTimer(){this._timer!==null&&clearTimeout(this._timer),this._timer=null}_configurePolling(){this._clearTimer(),!(!this._connected||!this._auto||this._pageHidden)&&(this._timer=window.setTimeout(()=>{this._timer=null,!(!this._connected||!this._auto||this._pageHidden)&&this._load().then(()=>this._configurePolling())},j))}async _load(e=!1){const t=this.parentId;if(!t||!this._connected||this._loading&&!e)return;const r=++this._loadToken;this._loading=!0;try{const[a,s]=await Promise.all([this._backend.getEntrypointRequests(t,500),this._backend.getEntrypoint(t)]);if(!this._connected||r!==this._loadToken||t!==this._activeId)return;this._requests=[...a.requests??[]].sort((p,o)=>Date.parse(x(o))-Date.parse(x(p))),this._entrypoint=s,this._error=""}catch(a){if(!this._connected||r!==this._loadToken||t!==this._activeId)return;const s=a instanceof Error?a.message:"";this._error=`${i("requestsError")}${s?`: ${s}`:""}`}finally{r===this._loadToken&&(this._loading=!1)}}_toggleAuto(){this._auto=!this._auto,this._configurePolling(),this._auto&&!this._pageHidden&&this._load()}_requestKey(e){return[e.time,e.host,e.dst,e.network,e.proto].join("|")}_onSearchInput(e){this._query=e.target.value}_matchesFilter(e){switch(this._filter){case"direct":return!e.tunneled;case"tunneled":return e.tunneled;case"error":return e.err!=="";default:return!0}}_matchesQuery(e){const t=this._query.trim().toLowerCase();return t?[e.host,e.dst].some(r=>r.toLowerCase().includes(t)):!0}get _filteredRequests(){return this._requests.filter(e=>this._matchesFilter(e)&&this._matchesQuery(e))}get _filtering(){return this._query.trim()!==""||this._filter!=="all"}_toggleExpanded(e){const t=this._requestKey(e),r=new Set(this._expanded);r.has(t)?r.delete(t):r.add(t),this._expanded=r}_setRowError(e,t){const r=new Map(this._rowErrors);t?r.set(e,t):r.delete(e),this._rowErrors=r}async _toggleRule(e){const t=this.parentId,{key:r}=w(e);if(!t||!r||this._savingKey)return;const a=this._entrypoint?.options?.rules??[],s=a.includes(r);if(!s&&a.some(o=>$(o,r)))return;const p=s?a.filter(o=>o!==r):[...new Set([...a,r])];this._savingKey=r,this._setRowError(r,"");try{const o=await P(t,p);if(!this._connected||t!==this._activeId)return;this._entrypoint=o,await this._load(!0)}catch(o){if(!this._connected||t!==this._activeId)return;const g=o instanceof Error?o.message:"";this._setRowError(r,`${i("requestsRuleError")}${g?`: ${g}`:""}`)}finally{this._connected&&t===this._activeId&&(this._savingKey="")}}_renderDetailChip(e,t,r=!1){return n`
+import{a as T,G as z,c as i,C as P,b as n,A as c,i as D,t as I}from"./index-CpDA0BgI.js";import{a as b,h as S,i as F,n as k,r as u}from"./format-C-hL5I1e.js";import{i as h}from"./app-scaffold-DcMJVMn3.js";import{a as x,b as w,c as $}from"./entrypoint-request-BJdL8PIp.js";var L=Object.defineProperty,H=Object.getOwnPropertyDescriptor,d=(e,t,r,a)=>{for(var s=a>1?void 0:a?H(t,r):t,p=e.length-1,o;p>=0;p--)(o=e[p])&&(s=(a?o(t,r,s):o(s))||s);return a&&s&&L(t,r,s),s};const j=2e3,K=200,M=[{value:"all",label:"requestsFilterAll"},{value:"direct",label:"requestsDirect"},{value:"tunneled",label:"requestsTunnel"},{value:"udp",label:"requestsUDP"},{value:"error",label:"requestsFlowError"}];let l=class extends T{constructor(){super(...arguments),this.parentType="",this.parentId="",this._requests=[],this._entrypoint=null,this._error="",this._auto=!0,this._loading=!1,this._pageHidden=document.visibilityState!=="visible",this._savingKey="",this._rowErrors=new Map,this._expanded=new Set,this._query="",this._filter="all",this._backend=new z,this._timer=null,this._connected=!1,this._activeId="",this._loadToken=0,this._onVisibilityChange=()=>{this._pageHidden=document.visibilityState!=="visible",this._configurePolling(),!this._pageHidden&&this._auto&&this._load()}}connectedCallback(){super.connectedCallback(),this._connected=!0,this._activeId=this.parentId,this._pageHidden=document.visibilityState!=="visible",document.addEventListener("visibilitychange",this._onVisibilityChange),this._configurePolling(),this._load()}disconnectedCallback(){this._connected=!1,document.removeEventListener("visibilitychange",this._onVisibilityChange),this._clearTimer(),super.disconnectedCallback()}updated(e){!e.has("parentId")||!this._connected||this.parentId===this._activeId||(this._activeId=this.parentId,this._loadToken+=1,this._requests=[],this._entrypoint=null,this._error="",this._loading=!1,this._savingKey="",this._rowErrors=new Map,this._expanded=new Set,this._query="",this._filter="all",this._configurePolling(),this._load())}_clearTimer(){this._timer!==null&&clearTimeout(this._timer),this._timer=null}_configurePolling(){this._clearTimer(),!(!this._connected||!this._auto||this._pageHidden)&&(this._timer=window.setTimeout(()=>{this._timer=null,!(!this._connected||!this._auto||this._pageHidden)&&this._load().then(()=>this._configurePolling())},j))}async _load(e=!1){const t=this.parentId;if(!t||!this._connected||this._loading&&!e)return;const r=++this._loadToken;this._loading=!0;try{const[a,s]=await Promise.all([this._backend.getEntrypointRequests(t,500),this._backend.getEntrypoint(t)]);if(!this._connected||r!==this._loadToken||t!==this._activeId)return;this._requests=[...a.requests??[]].sort((p,o)=>Date.parse(x(o))-Date.parse(x(p))),this._entrypoint=s,this._error=""}catch(a){if(!this._connected||r!==this._loadToken||t!==this._activeId)return;const s=a instanceof Error?a.message:"";this._error=`${i("requestsError")}${s?`: ${s}`:""}`}finally{r===this._loadToken&&(this._loading=!1)}}_toggleAuto(){this._auto=!this._auto,this._configurePolling(),this._auto&&!this._pageHidden&&this._load()}_requestKey(e){return[e.time,e.host,e.dst,e.network,e.proto].join("|")}_onSearchInput(e){this._query=e.target.value}_matchesFilter(e){switch(this._filter){case"direct":return!e.tunneled;case"tunneled":return e.tunneled;case"udp":return e.network.trim().toLowerCase()==="udp";case"error":return e.err!=="";default:return!0}}_matchesQuery(e){const t=this._query.trim().toLowerCase();return t?[e.host,e.dst].some(r=>r.toLowerCase().includes(t)):!0}get _filteredRequests(){return this._requests.filter(e=>this._matchesFilter(e)&&this._matchesQuery(e))}get _filtering(){return this._query.trim()!==""||this._filter!=="all"}_toggleExpanded(e){const t=this._requestKey(e),r=new Set(this._expanded);r.has(t)?r.delete(t):r.add(t),this._expanded=r}_setRowError(e,t){const r=new Map(this._rowErrors);t?r.set(e,t):r.delete(e),this._rowErrors=r}async _toggleRule(e){const t=this.parentId,{key:r}=w(e);if(!t||!r||this._savingKey)return;const a=this._entrypoint?.options?.rules??[],s=a.includes(r);if(!s&&a.some(o=>$(o,r)))return;const p=s?a.filter(o=>o!==r):[...new Set([...a,r])];this._savingKey=r,this._setRowError(r,"");try{const o=await P(t,p);if(!this._connected||t!==this._activeId)return;this._entrypoint=o,await this._load(!0)}catch(o){if(!this._connected||t!==this._activeId)return;const g=o instanceof Error?o.message:"";this._setRowError(r,`${i("requestsRuleError")}${g?`: ${g}`:""}`)}finally{this._connected&&t===this._activeId&&(this._savingKey="")}}_renderDetailChip(e,t,r=!1){return n`
       <span class="detail-chip ${r?"error":""}">
         <span class="detail-label">${e}:</span>
         <span class="detail-value">${t}</span>
@@ -12,15 +12,15 @@ import{a as z,G as C,c as i,C as P,b as n,A as c,i as I,t as S}from"./index-C1u5
         ${this._renderDetailChip(i("requestsBytes"),a)}
         ${e.err?this._renderDetailChip(i("requestsFlowError"),e.err,!0):c}
       </div>
-    `}_renderRequest(e){const t=w(e),r=`${t.name}${t.port?`:${t.port}`:""}`,a=this._entrypoint?.options?.rules??[],s=a.includes(t.key),p=s?void 0:a.find(T=>$(T,t.key)),o=p?i("requestsRuleCoveredBy",{rule:p}):"",g=[e.network,e.proto].filter(Boolean).join(" · "),q=i("requestsTrafficValue",{in:b(e.input_bytes),out:b(e.output_bytes)}),_=[g,q].filter(Boolean).join(" · "),m=D(e.duration_ms*1e6),E=this._requestKey(e),f=this._expanded.has(E),y=this._rowErrors.get(t.key),v=s?i("requestsRemoveRuleFor",{destination:t.key}):i("requestsAddRuleFor",{destination:t.key}),R=n`
+    `}_renderRequest(e){const t=w(e),r=`${t.name}${t.port?`:${t.port}`:""}`,a=this._entrypoint?.options?.rules??[],s=a.includes(t.key),p=s?void 0:a.find(C=>$(C,t.key)),o=p?i("requestsRuleCoveredBy",{rule:p}):"",g=[e.network,e.proto].filter(Boolean).join(" · "),q=i("requestsTrafficValue",{in:b(e.input_bytes),out:b(e.output_bytes)}),_=[g,q].filter(Boolean).join(" · "),m=S(e.duration_ms*1e6),E=this._requestKey(e),f=this._expanded.has(E),y=this._rowErrors.get(t.key),v=s?i("requestsRemoveRuleFor",{destination:t.key}):i("requestsAddRuleFor",{destination:t.key}),R=n`
       <span class="destination" title=${r}>
         ${t.name}${t.port?n`<span class="destination-port">:${t.port}</span>`:c}
       </span>
       ${e.tunneled?n`<span class="tunnel-lock" role="img" title=${i("requestsTunnel")} aria-label=${i("requestsTunnel")}>
-            ${u("lock")}
+            ${h("lock")}
           </span>`:c}
       <span class="duration">${m}</span>
-      <span class="path-chevron" aria-hidden="true">${u(f?"chevron-down":"chevron-right")}</span>
+      <span class="path-chevron" aria-hidden="true">${h(f?"chevron-down":"chevron-right")}</span>
       <span class="sr-only">${f?i("requestsPathHide",{destination:r}):i("requestsPathShow",{destination:r})}</span>
     `;return n`
       <li class="request-row ${e.err?"error":""}">
@@ -33,15 +33,15 @@ import{a as z,G as C,c as i,C as P,b as n,A as c,i as I,t as S}from"./index-C1u5
                   aria-label=${v}
                   ?disabled=${this._savingKey!==""}
                   @click=${()=>this._toggleRule(e)}>
-                  <span aria-hidden="true">${u("minus")}</span>
+                  <span aria-hidden="true">${h("minus")}</span>
                 </button>`:p?n`<span class="rule-covered" role="img" title=${o} aria-label=${o}>
-                    <span aria-hidden="true">${u("check")}</span>
+                    <span aria-hidden="true">${h("check")}</span>
                   </span>`:n`<button type="button" class="rule-action"
                     title=${v}
                     aria-label=${v}
                     ?disabled=${this._savingKey!==""}
                     @click=${()=>this._toggleRule(e)}>
-                    <span aria-hidden="true">${u("plus")}</span>
+                    <span aria-hidden="true">${h("plus")}</span>
                   </button>`:c}
         </div>
         <div class="request-meta">
@@ -56,7 +56,7 @@ import{a as z,G as C,c as i,C as P,b as n,A as c,i as I,t as S}from"./index-C1u5
         <div slot="appBar" class="page-header">
           <button type="button" class="back-btn" aria-label=${i("requestsBack")}
             @click=${()=>this._navigate(this._backPath)}>
-            <span aria-hidden="true">${u("chevron-left")}</span>
+            <span aria-hidden="true">${h("chevron-left")}</span>
           </button>
           <h1 class="page-title">${i("requestsPageTitle")}</h1>
           <div class="controls">
@@ -67,7 +67,7 @@ import{a as z,G as C,c as i,C as P,b as n,A as c,i as I,t as S}from"./index-C1u5
             </button>
             <button type="button" class="refresh-button" ?disabled=${this._loading}
               @click=${()=>this._load(!0)}>
-              <span aria-hidden="true">${u("rotate-cw")}</span>
+              <span aria-hidden="true">${h("rotate-cw")}</span>
               <span>${i("requestsRefresh")}</span>
             </button>
           </div>
@@ -110,7 +110,7 @@ import{a as z,G as C,c as i,C as P,b as n,A as c,i as I,t as S}from"./index-C1u5
               `}
         </div>
       </app-scaffold>
-    `}};l.styles=I`
+    `}};l.styles=D`
     :host { display: block; }
     .sr-only {
       position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
@@ -266,4 +266,4 @@ import{a as z,G as C,c as i,C as P,b as n,A as c,i as I,t as S}from"./index-C1u5
       .back-btn, .auto-toggle, .refresh-button { min-height: 36px; }
       .filter-chip { min-height: 32px; }
     }
-  `;d([k({attribute:"parent-type"})],l.prototype,"parentType",2);d([k({attribute:"parent-id"})],l.prototype,"parentId",2);d([h()],l.prototype,"_requests",2);d([h()],l.prototype,"_entrypoint",2);d([h()],l.prototype,"_error",2);d([h()],l.prototype,"_auto",2);d([h()],l.prototype,"_loading",2);d([h()],l.prototype,"_pageHidden",2);d([h()],l.prototype,"_savingKey",2);d([h()],l.prototype,"_rowErrors",2);d([h()],l.prototype,"_expanded",2);d([h()],l.prototype,"_query",2);d([h()],l.prototype,"_filter",2);l=d([S("entrypoint-requests-page")],l);export{l as EntrypointRequestsPage};
+  `;d([k({attribute:"parent-type"})],l.prototype,"parentType",2);d([k({attribute:"parent-id"})],l.prototype,"parentId",2);d([u()],l.prototype,"_requests",2);d([u()],l.prototype,"_entrypoint",2);d([u()],l.prototype,"_error",2);d([u()],l.prototype,"_auto",2);d([u()],l.prototype,"_loading",2);d([u()],l.prototype,"_pageHidden",2);d([u()],l.prototype,"_savingKey",2);d([u()],l.prototype,"_rowErrors",2);d([u()],l.prototype,"_expanded",2);d([u()],l.prototype,"_query",2);d([u()],l.prototype,"_filter",2);l=d([I("entrypoint-requests-page")],l);export{l as EntrypointRequestsPage};

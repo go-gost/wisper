@@ -293,6 +293,7 @@ const zh: Record<string, string> = {
   requestsNoMatches: '没有匹配的请求',
   requestsTunnel: '隧道',
   requestsDirect: '直连',
+  requestsUDP: 'UDP',
   requestsAddRule: '加入规则',
   requestsRemoveRule: '移出规则',
   requestsAddRuleFor: '加入规则：{destination}',
