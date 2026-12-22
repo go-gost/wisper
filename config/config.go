@@ -568,6 +568,11 @@ type Tunnel struct {
 	// entrypoint, so the device is not taken down.
 	Rules []string `yaml:"rules,omitempty" json:"rules,omitempty"`
 
+	// UDP is a tungo entrypoint's UDP sniffing switch: nil or true keeps UDP
+	// sniffing on, false leaves UDP to IP/CIDR rules only. Nil is written as
+	// absent so configs predating the switch keep the default-on behavior.
+	UDP *bool `yaml:"udp,omitempty" json:"udp,omitempty"`
+
 	// Upstream is a tungo entrypoint's direct exit: the relay server dialled
 	// when Peer is empty. Nil for every other type and for a p2p entrypoint.
 	Upstream *Upstream `yaml:"upstream,omitempty" json:"upstream,omitempty"`
@@ -599,6 +604,21 @@ type Tunnel struct {
 	Favorite      bool
 	Closed        bool
 	CreatedAt     time.Time
+}
+
+// UDPEnabled reads a persisted tungo UDP switch: an absent value means on.
+func UDPEnabled(p *bool) bool {
+	return p == nil || *p
+}
+
+// UDPConfigValue renders a tungo UDP switch for persistence: only "off" is
+// written, so an old config without the key still loads as enabled.
+func UDPConfigValue(disabled bool) *bool {
+	if !disabled {
+		return nil
+	}
+	off := false
+	return &off
 }
 
 // Config is the root configuration file structure.

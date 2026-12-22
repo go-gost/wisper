@@ -155,6 +155,11 @@ type Options struct {
 	// whitelist, so an empty list sends all traffic direct. Edits are applied
 	// in place by SetRules — the entrypoint is not rebuilt.
 	Rules []string
+	// DisableUDP turns off a tungo entrypoint's UDP sniffing: UDP flows are
+	// then routed by IP/CIDR rules only, while hostname rules need the QUIC
+	// ClientHello SNI. False by default, so UDP follows the same hostname split
+	// as TCP.
+	DisableUDP bool
 	// Upstream is a tungo entrypoint's direct exit: the relay server dialled
 	// when Peer is empty. Nil on a p2p entrypoint, which is fixed to relay over
 	// the tunnel's own tcp stream.
@@ -424,6 +429,14 @@ func LanRoutesOption(specs ...string) Option {
 func RulesOption(rules ...string) Option {
 	return func(opts *Options) {
 		opts.Rules = rules
+	}
+}
+
+// UDPOption enables or disables a tungo entrypoint's UDP sniffing. It is
+// enabled by default; disabling leaves UDP flows to IP/CIDR rules.
+func UDPOption(enabled bool) Option {
+	return func(opts *Options) {
+		opts.DisableUDP = !enabled
 	}
 }
 
@@ -704,6 +717,7 @@ func restartRunning(match func(Tunnel) bool) {
 			ShareMode:    p.opts.ShareMode,
 			LanAllow:     p.opts.LanAllow,
 			LanRoutes:    p.opts.LanRoutes,
+			DisableUDP:   p.opts.DisableUDP,
 			CreatedAt:    p.opts.CreatedAt,
 		})
 		if newT == nil {
@@ -806,6 +820,7 @@ func LoadConfig() {
 			LanAllow:      cfg.LanAllow,
 			LanRoutes:     cfg.LanRoutes,
 			Rules:         cfg.Rules,
+			DisableUDP:    !config.UDPEnabled(cfg.UDP),
 			Upstream:      UpstreamFromConfig(cfg.Upstream),
 			CreatedAt:     cfg.CreatedAt,
 			Stats:         cfg.Stats,
@@ -870,6 +885,7 @@ func SaveConfig() error {
 			LanAllow:      opts.LanAllow,
 			LanRoutes:     opts.LanRoutes,
 			Rules:         opts.Rules,
+			UDP:           config.UDPConfigValue(opts.DisableUDP),
 			Upstream:      opts.Upstream.ToConfig(),
 			Favorite:      tun.IsFavorite(),
 			Closed:        tun.IsClosed(),
@@ -930,6 +946,7 @@ func TunnelOptions(opts Options) []Option {
 		LanAllowOption(opts.LanAllow),
 		LanRoutesOption(opts.LanRoutes...),
 		RulesOption(opts.Rules...),
+		UDPOption(!opts.DisableUDP),
 		UpstreamOption(opts.Upstream),
 	}
 }

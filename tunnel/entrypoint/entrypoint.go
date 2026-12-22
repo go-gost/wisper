@@ -362,6 +362,7 @@ func restartRunning(match func(EntryPoint) bool) {
 			BlockedPeers:  p.opts.BlockedPeers,
 			Direct:        p.opts.Direct,
 			Rules:         p.opts.Rules,
+			DisableUDP:    p.opts.DisableUDP,
 			CreatedAt:     p.opts.CreatedAt,
 			StatsBaseline: p.statsBaseline,
 		})
@@ -416,6 +417,7 @@ func LoadConfig() {
 			BlockedPeers:  cfg.BlockedPeers,
 			Direct:        cfg.Direct,
 			Rules:         cfg.Rules,
+			DisableUDP:    !config.UDPEnabled(cfg.UDP),
 			Upstream:      tunnel.UpstreamFromConfig(cfg.Upstream),
 			CreatedAt:     cfg.CreatedAt,
 			Stats:         cfg.Stats,
@@ -475,6 +477,7 @@ func SaveConfig() error {
 			BlockedPeers:  opts.BlockedPeers,
 			Direct:        opts.Direct,
 			Rules:         opts.Rules,
+			UDP:           config.UDPConfigValue(opts.DisableUDP),
 			Upstream:      opts.Upstream.ToConfig(),
 			Favorite:      ep.IsFavorite(),
 			Closed:        ep.IsClosed(),

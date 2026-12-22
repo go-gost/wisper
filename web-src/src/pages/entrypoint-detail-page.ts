@@ -75,6 +75,8 @@ export class EntrypointDetailPage extends LitElement {
   /** A tungo entrypoint's split list, as the text box holds it: one destination
    *  per line. Converted to the API's array on save and back on load. */
   @state() private _rules = '';
+  /** A tungo split's UDP sniffing switch; on by default. */
+  @state() private _udp = true;
   @state() private _rulesSearch = '';
   @state() private _newRule = '';
   @state() private _rulesEditorOpen = false;
@@ -208,6 +210,7 @@ export class EntrypointDetailPage extends LitElement {
     this._routes = '';
     this._dns = '';
     this._rules = '';
+    this._udp = true;
     this._rulesSearch = '';
     this._newRule = '';
     this._upstreamAddr = '';
@@ -255,6 +258,7 @@ export class EntrypointDetailPage extends LitElement {
     this._routes = ep.options?.routes ?? '';
     this._dns = ep.options?.dns ?? '';
     this._rules = (ep.options?.rules ?? []).join('\n');
+    this._udp = ep.options?.udp !== false;
     this._shareLAN = ep.options?.share_lan ?? '';
     this._shareMode = ep.options?.share_mode || 'auto';
     this._direct = ep.options?.direct === true;
@@ -572,6 +576,7 @@ export class EntrypointDetailPage extends LitElement {
               .map((s) => s.trim())
               .filter(Boolean)
             : undefined,
+        udp: this.entrypointType === 'tungo' ? this._udp : undefined,
         // The direct form's relay server. Omitted on the p2p path, which the
         // API reads as "drop the stored block": the two modes are exclusive.
         // The password is sent only when the operator typed one — the response
@@ -1404,6 +1409,10 @@ export class EntrypointDetailPage extends LitElement {
                     ${this.entrypointType === 'tungo'
                       ? html`
                         <div class="info-row">
+                          <span class="info-label">${t('fieldUDP')}</span>
+                          <span class="info-value text">${ep.options?.udp === false ? t('directOff') : t('directOn')}</span>
+                        </div>
+                        <div class="info-row">
                           <span class="info-label">${t('fieldRules')}</span>
                           <span class="info-value text">
                             ${rules.length === 0
@@ -1632,7 +1641,14 @@ export class EntrypointDetailPage extends LitElement {
                         <div class="switch-knob"></div>
                       </div>
                     </div>
-                    <div class="p2p-hint">${this._p2p ? t('p2pModeHint') : t('directModeHint')}</div>`
+                    <div class="p2p-hint">${this._p2p ? t('p2pModeHint') : t('directModeHint')}</div>
+                    <div class="switch-row">
+                      <span class="switch-label">${t('fieldUDP')}</span>
+                      <div class="switch ${this._udp ? 'on' : ''}" @click=${() => { this._udp = !this._udp; }}>
+                        <div class="switch-knob"></div>
+                      </div>
+                    </div>
+                    <div class="p2p-hint">${t('fieldUDPHint')}</div>`
                       : ''}
                     ${this._wantP2P
                       ? html`

@@ -237,6 +237,9 @@ const zh: Record<string, string> = {
     '本机设备加入 hub 的网络：流量经 p2p 隧道到 hub 公钥，可访问范围由 hub 决定。',
   tungoPeerHint:
     '本机设备自行分流：规则清单内的目标经 p2p 隧道到 hub 公钥，其余目标直接走本机网络。',
+  fieldUDP: 'UDP',
+  fieldUDPHint:
+    '嗅探 UDP 流（QUIC ClientHello）的主机名，让域名规则同样作用于 UDP；关闭后 UDP 只按 IP/CIDR 规则分流。',
   fieldRules: '分流规则',
   fieldRulesHint:
     '每行一个目标：域名、IP 或 CIDR（如 192.168.100.0/24）。域名按整名匹配，所以子域名要写成前导点的形式：.example.com 匹配 example.com 及其下所有名字，而 example.com 只匹配这一个名字。清单内的目标经 hub 出去，其余直接走本机网络。留空也是一种可用的分流——全部直连。',

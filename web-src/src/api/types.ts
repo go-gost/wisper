@@ -313,6 +313,9 @@ export interface EntrypointOptions {
   /** A tungo entrypoint's split list: destinations that go through the hub,
    *  everything else dialled directly. Empty is a working split (all direct). */
   rules?: string[];
+  /** A tungo entrypoint's UDP sniffing switch: true lets hostname rules select
+   *  the tunnel for UDP as they do for TCP; false leaves UDP to IP/CIDR rules. */
+  udp?: boolean;
   /** A tungo entrypoint's direct exit: the relay server dialled when `peer` is
    *  empty. The password is write-only — the response reports `has_password`. */
   upstream?: UpstreamOptions;
@@ -475,6 +478,9 @@ export interface EntrypointCreateRequest {
    *  whole on every save: [] is the explicit clear (everything direct), not
    *  "keep the old list". */
   rules?: string[];
+  /** A tungo entrypoint's UDP sniffing switch. Omitted on an update keeps the
+   *  saved value; omitted on a create defaults to true. */
+  udp?: boolean;
 }
 
 // ─── Stats Snapshot ──────────────────────────────────────────────────────────

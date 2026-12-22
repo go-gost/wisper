@@ -203,6 +203,9 @@ type tunnelOptionsResp struct {
 	// working split — every destination direct — so it is not an error to read
 	// one back empty.
 	Rules []string `json:"rules,omitempty"`
+	// UDP is a tungo entrypoint's UDP sniffing switch; true when hostname rules
+	// apply to UDP as well as TCP. Absent on types that do not carry it.
+	UDP *bool `json:"udp,omitempty"`
 	// LanAllow is the hub-side policy for the LANs a spoke may claim:
 	// "key=cidr" rows, each naming the supernets that spoke may claim inside.
 	// A spoke with no row claims nothing at all. LanRoutes is the hub's own
@@ -449,6 +452,11 @@ func toTunnelResponse(t tunnel.Tunnel) tunnelResponse {
 	opts := t.Options()
 	s := t.Stats()
 	bl := t.StatsBaseline()
+	var udp *bool
+	if t.Type() == entrypoint.TungoEntryPoint {
+		on := !opts.DisableUDP
+		udp = &on
+	}
 	status := "stopped"
 	errMsg := ""
 	if !t.IsClosed() {
@@ -502,6 +510,7 @@ func toTunnelResponse(t tunnel.Tunnel) tunnelResponse {
 			BlockedPeers: opts.BlockedPeers,
 			Direct:       opts.Direct,
 			Rules:        opts.Rules,
+			UDP:          udp,
 			// The policy echoed as a plain string, whatever the request's pointer
 			// form was: a client saving it back mid-edit sends "" — the empty
 			// value it reads — which is a clear, while the pointer form above says

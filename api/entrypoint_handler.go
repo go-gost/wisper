@@ -58,6 +58,10 @@ type entrypointCreateRequest struct {
 	// as BlockedPeers: absent on an update keeps the saved list, [] clears it (and
 	// an empty list is a working split — everything direct).
 	Rules *[]string `json:"rules,omitempty"`
+	// UDP enables UDP sniffing for a tungo entrypoint: the QUIC ClientHello SNI
+	// lets hostname rules select the tunnel for UDP as they do for TCP. A pointer
+	// so absent on an update keeps the saved value; a create defaults to on.
+	UDP *bool `json:"udp,omitempty"`
 	// Upstream is a tungo entrypoint's direct exit: the relay server dialled
 	// when peer is empty. Absent on an update keeps the saved block; present
 	// replaces it whole. The password is a pointer so absent can mean "keep the
@@ -109,6 +113,10 @@ func resolveUpdateRequest(oldOpts tunnel.Options, req *entrypointCreateRequest) 
 	if req.Rules == nil {
 		rules := append([]string(nil), oldOpts.Rules...)
 		req.Rules = &rules
+	}
+	if req.Type == entrypoint.TungoEntryPoint && req.UDP == nil {
+		udp := !oldOpts.DisableUDP
+		req.UDP = &udp
 	}
 	directTungo := req.Type == entrypoint.TungoEntryPoint && strings.TrimSpace(req.Peer) == ""
 	if !directTungo {
@@ -178,6 +186,7 @@ func (r *entrypointCreateRequest) toOptions() []tunnel.Option {
 		tunnel.BlockedPeersOption(derefStrings(r.BlockedPeers)...),
 		tunnel.DirectOption(derefBool(r.Direct)),
 		tunnel.RulesOption(derefStrings(r.Rules)...),
+		tunnel.UDPOption(derefBoolDefault(r.UDP, true)),
 		tunnel.UpstreamOption(r.Upstream.upstreamOptions()),
 	}
 }
@@ -191,6 +200,13 @@ func derefStrings(p *[]string) []string {
 
 func derefBool(p *bool) bool {
 	return p != nil && *p
+}
+
+func derefBoolDefault(p *bool, def bool) bool {
+	if p == nil {
+		return def
+	}
+	return *p
 }
 
 // validateTunNet rejects a device address the tun listener would otherwise
@@ -254,6 +270,9 @@ func validateEntryPointRequest(epType string, req *entrypointCreateRequest) erro
 	// rather than a field that is silently dropped.
 	if epType != entrypoint.TungoEntryPoint && len(derefStrings(req.Rules)) > 0 {
 		return fmt.Errorf("rules applies to tungo entrypoints")
+	}
+	if epType != entrypoint.TungoEntryPoint && req.UDP != nil {
+		return fmt.Errorf("udp applies to tungo entrypoints")
 	}
 	switch epType {
 	case entrypoint.TunEntryPoint:
