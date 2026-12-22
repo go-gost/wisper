@@ -247,7 +247,7 @@ const en: Record<string, string> = {
     'This device splits its own traffic: a destination on the rules list exits through the p2p tunnel to the hub key, and everything else is dialled directly on this device\'s own network.',
   fieldUDP: 'UDP',
   fieldUDPHint:
-    'Sniff UDP flows (QUIC ClientHello) for the hostname so domain rules apply to UDP too; off routes UDP by IP/CIDR rules only.',
+    'This switch only controls UDP hostname sniffing: on sniffs the QUIC ClientHello SNI so domain rules apply to UDP; off disables UDP hostname sniffing, so domain rules do not match UDP and UDP still follows IP/CIDR rules (listed destinations tunnel, everything else direct).',
   fieldRules: 'Split rules',
   fieldRulesHint:
     'One destination per line: a domain, an IP or a CIDR (e.g. 192.168.100.0/24). A domain is matched exactly, so a subdomain needs the leading-dot form: .example.com matches example.com and every name under it, while example.com matches only that name. Listed destinations go through the hub; everything else is dialled directly. An empty list is a working split — all traffic goes direct.',
