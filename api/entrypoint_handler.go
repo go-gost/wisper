@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -53,11 +54,17 @@ type entrypointCreateRequest struct {
 	// Direct enables the mesh data path. A pointer for the same reason: absent
 	// on an update keeps the old value, explicit false turns it off.
 	Direct *bool `json:"direct,omitempty"`
-	// Rules is a tungo entrypoint's split list: the destinations that go through
-	// the tunnel, everything else dialled directly. A pointer for the same reason
-	// as BlockedPeers: absent on an update keeps the saved list, [] clears it (and
-	// an empty list is a working split — everything direct).
+	// Rules is a tungo entrypoint's active split list: the destinations that
+	// go through the tunnel, everything else dialled directly. An empty list
+	// is a working split. It remains the legacy alias of the active group's
+	// rules when rule_groups is present.
 	Rules *[]string `json:"rules,omitempty"`
+	// RuleGroups is a tungo entrypoint's full set of named split rule sets.
+	// Omitted on an update keeps the saved groups; present replaces them whole.
+	RuleGroups *[]ruleGroupJSON `json:"rule_groups,omitempty"`
+	// ActiveRuleGroup names the group the split uses. Omitted on an update
+	// keeps the old group when it still exists, else the first group.
+	ActiveRuleGroup *string `json:"active_rule_group,omitempty"`
 	// UDP enables UDP sniffing for a tungo entrypoint: the QUIC ClientHello SNI
 	// lets hostname rules select the tunnel for UDP as they do for TCP. A pointer
 	// so absent on an update keeps the saved value; a create defaults to on.
@@ -79,6 +86,36 @@ type upstreamRequest struct {
 	Path       string  `json:"path,omitempty"`
 	Username   string  `json:"username,omitempty"`
 	Password   *string `json:"password,omitempty"`
+}
+
+// ruleGroupJSON is one named split-rule set on the wire. Rules is always an
+// array, empty for a group that sends every destination direct.
+type ruleGroupJSON struct {
+	Name  string   `json:"name"`
+	Rules []string `json:"rules"`
+}
+
+func ruleGroupsFromJSON(groups []ruleGroupJSON) []tunnel.RuleGroup {
+	if groups == nil {
+		return nil
+	}
+	out := make([]tunnel.RuleGroup, len(groups))
+	for i, g := range groups {
+		out[i] = tunnel.RuleGroup{Name: g.Name, Rules: append([]string(nil), g.Rules...)}
+	}
+	return out
+}
+
+func ruleGroupsToJSON(groups []tunnel.RuleGroup) []ruleGroupJSON {
+	if len(groups) == 0 {
+		return nil
+	}
+	out := make([]ruleGroupJSON, len(groups))
+	for i, g := range groups {
+		rules := append([]string{}, g.Rules...)
+		out[i] = ruleGroupJSON{Name: g.Name, Rules: rules}
+	}
+	return out
 }
 
 // upstreamOptions converts the request block into the runtime one. Nil means
@@ -110,7 +147,9 @@ func (r *upstreamRequest) upstreamOptions() *tunnel.UpstreamOptions {
 // other type keeps today's carry-forward; and the upstream block is made
 // concrete here so validation and the constructor see the same values.
 func resolveUpdateRequest(oldOpts tunnel.Options, req *entrypointCreateRequest) {
-	if req.Rules == nil {
+	if req.Type == entrypoint.TungoEntryPoint {
+		resolveTungoRuleGroups(oldOpts, req)
+	} else if req.Rules == nil {
 		rules := append([]string(nil), oldOpts.Rules...)
 		req.Rules = &rules
 	}
@@ -137,6 +176,62 @@ func resolveUpdateRequest(oldOpts tunnel.Options, req *entrypointCreateRequest) 
 	// place for validation to reject as a contradiction.
 	if strings.TrimSpace(req.Peer) != "" && !explicitUpstream {
 		req.Upstream = nil
+	}
+}
+
+// resolveTungoRuleGroups carries a split's saved groups through an update
+// that omits them, applies the legacy rules field to the active group, and
+// keeps the active name when the saved group still exists. A request that
+// names only active_rule_group keeps the saved groups and switches among them.
+func resolveTungoRuleGroups(oldOpts tunnel.Options, req *entrypointCreateRequest) {
+	oldGroups, oldActive, oldRules := tunnel.NormalizeRuleGroups(
+		oldOpts.RuleGroups, oldOpts.ActiveRuleGroup, oldOpts.Rules,
+	)
+	switch {
+	case req.RuleGroups == nil && req.Rules == nil && req.ActiveRuleGroup == nil:
+		groups := ruleGroupsToJSON(oldGroups)
+		active := oldActive
+		rules := slices.Clone(oldRules)
+		req.RuleGroups = &groups
+		req.ActiveRuleGroup = &active
+		req.Rules = &rules
+	case req.RuleGroups == nil && req.Rules != nil:
+		groups := tunnel.CloneRuleGroups(oldGroups)
+		active := oldActive
+		if req.ActiveRuleGroup != nil {
+			active = strings.TrimSpace(*req.ActiveRuleGroup)
+		}
+		for i := range groups {
+			if groups[i].Name == active {
+				groups[i].Rules = slices.Clone(*req.Rules)
+				break
+			}
+		}
+		out := ruleGroupsToJSON(groups)
+		req.RuleGroups = &out
+		if req.ActiveRuleGroup == nil {
+			req.ActiveRuleGroup = &active
+		}
+	case req.RuleGroups != nil:
+		if req.ActiveRuleGroup == nil {
+			active := strings.TrimSpace(oldActive)
+			found := false
+			for _, g := range *req.RuleGroups {
+				if strings.TrimSpace(g.Name) == active && active != "" {
+					found = true
+					break
+				}
+			}
+			if !found && len(*req.RuleGroups) > 0 {
+				active = strings.TrimSpace((*req.RuleGroups)[0].Name)
+			}
+			if active != "" {
+				req.ActiveRuleGroup = &active
+			}
+		}
+	default: // active_rule_group only: keep the saved groups and switch.
+		groups := ruleGroupsToJSON(oldGroups)
+		req.RuleGroups = &groups
 	}
 }
 
@@ -186,6 +281,7 @@ func (r *entrypointCreateRequest) toOptions() []tunnel.Option {
 		tunnel.BlockedPeersOption(derefStrings(r.BlockedPeers)...),
 		tunnel.DirectOption(derefBool(r.Direct)),
 		tunnel.RulesOption(derefStrings(r.Rules)...),
+		tunnel.RuleGroupsOption(ruleGroupsFromJSON(derefRuleGroups(r.RuleGroups)), derefString(r.ActiveRuleGroup)),
 		tunnel.UDPOption(derefBoolDefault(r.UDP, true)),
 		tunnel.UpstreamOption(r.Upstream.upstreamOptions()),
 	}
@@ -194,6 +290,20 @@ func (r *entrypointCreateRequest) toOptions() []tunnel.Option {
 func derefStrings(p *[]string) []string {
 	if p == nil {
 		return nil
+	}
+	return *p
+}
+
+func derefRuleGroups(p *[]ruleGroupJSON) []ruleGroupJSON {
+	if p == nil {
+		return nil
+	}
+	return *p
+}
+
+func derefString(p *string) string {
+	if p == nil {
+		return ""
 	}
 	return *p
 }
@@ -262,6 +372,50 @@ func validateTunDNS(dns string) error {
 	return nil
 }
 
+// validateRuleGroups trims and checks the named groups, their active name and
+// its consistency with a legacy rules list when both are supplied. It mutates
+// names to their trimmed form, the one validation and construction both see.
+func validateRuleGroups(groups []ruleGroupJSON, active *string, legacyRules *[]string) error {
+	if len(groups) == 0 {
+		return fmt.Errorf("rule_groups must contain at least one group")
+	}
+	seen := make(map[string]bool, len(groups))
+	for i := range groups {
+		groups[i].Name = strings.TrimSpace(groups[i].Name)
+		if groups[i].Name == "" {
+			return fmt.Errorf("rule_groups[%d].name is required", i)
+		}
+		if seen[groups[i].Name] {
+			return fmt.Errorf("duplicate rule group name %q", groups[i].Name)
+		}
+		seen[groups[i].Name] = true
+	}
+	activeName := groups[0].Name
+	if active != nil {
+		activeName = strings.TrimSpace(*active)
+		if activeName == "" {
+			return fmt.Errorf("active_rule_group is required")
+		}
+		if !seen[activeName] {
+			return fmt.Errorf("active_rule_group %q is not in rule_groups", activeName)
+		}
+		*active = activeName
+	}
+	if legacyRules != nil {
+		var activeRules []string
+		for _, g := range groups {
+			if g.Name == activeName {
+				activeRules = g.Rules
+				break
+			}
+		}
+		if !slices.Equal(activeRules, *legacyRules) {
+			return fmt.Errorf("rules and rule_groups disagree")
+		}
+	}
+	return nil
+}
+
 // validateEntryPointRequest rejects a request the runtime cannot honor, before
 // any object is constructed.
 func validateEntryPointRequest(epType string, req *entrypointCreateRequest) error {
@@ -271,8 +425,24 @@ func validateEntryPointRequest(epType string, req *entrypointCreateRequest) erro
 	if epType != entrypoint.TungoEntryPoint && len(derefStrings(req.Rules)) > 0 {
 		return fmt.Errorf("rules applies to tungo entrypoints")
 	}
+	if epType != entrypoint.TungoEntryPoint && req.RuleGroups != nil {
+		return fmt.Errorf("rule_groups applies to tungo entrypoints")
+	}
+	if epType != entrypoint.TungoEntryPoint && req.ActiveRuleGroup != nil {
+		return fmt.Errorf("active_rule_group applies to tungo entrypoints")
+	}
 	if epType != entrypoint.TungoEntryPoint && req.UDP != nil {
 		return fmt.Errorf("udp applies to tungo entrypoints")
+	}
+	if epType == entrypoint.TungoEntryPoint {
+		if req.ActiveRuleGroup != nil && req.RuleGroups == nil {
+			return fmt.Errorf("active_rule_group requires rule_groups")
+		}
+		if req.RuleGroups != nil {
+			if err := validateRuleGroups(*req.RuleGroups, req.ActiveRuleGroup, req.Rules); err != nil {
+				return err
+			}
+		}
 	}
 	switch epType {
 	case entrypoint.TunEntryPoint:
@@ -575,6 +745,49 @@ func handleUpdateEntrypointRules(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, toTunnelResponse(ep))
 }
 
+type entrypointRuleGroupRequest struct {
+	Name string `json:"name"`
+}
+
+// handleSwitchEntrypointRuleGroup switches the split's active rule group in
+// place. The chain keeps running and only the next destination decision sees
+// the new rules, so switching does not take the VPN device down.
+func handleSwitchEntrypointRuleGroup(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	ep := entrypoint.Get(id)
+	if ep == nil {
+		writeError(w, http.StatusNotFound, "entrypoint not found")
+		return
+	}
+	if ep.Type() != entrypoint.TungoEntryPoint {
+		writeError(w, http.StatusBadRequest, "rule_groups applies to tungo entrypoints")
+		return
+	}
+	setter, ok := ep.(entrypoint.RuleGroupSetter)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "entrypoint does not support rule groups")
+		return
+	}
+	var req entrypointRuleGroupRequest
+	if !readJSON(w, r, &req) {
+		return
+	}
+	name := strings.TrimSpace(req.Name)
+	if name == "" {
+		writeError(w, http.StatusBadRequest, "name is required")
+		return
+	}
+	if !setter.SetActiveRuleGroup(name) {
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("unknown rule group %q", name))
+		return
+	}
+	event.Record(id, event.LevelInfo, "updated")
+	if err := entrypoint.SaveConfig(); err != nil {
+		slog.Error("save config", "err", err)
+	}
+	writeJSON(w, http.StatusOK, toTunnelResponse(ep))
+}
+
 func handleUpdateEntrypoint(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	old := entrypoint.Get(id)
@@ -643,7 +856,11 @@ func handleUpdateEntrypoint(w http.ResponseWriter, r *http.Request) {
 	// what the counters are measured against — for a change the running split can
 	// take on its own.
 	if rs, ok := old.(entrypoint.RuleSetter); ok && rulesOnlyUpdate(old, epType, oldOpts, ep) {
-		rs.SetRules(derefStrings(req.Rules))
+		if rgs, ok := old.(entrypoint.RuleGroupSetter); ok {
+			rgs.SetRuleGroups(ruleGroupsFromJSON(derefRuleGroups(req.RuleGroups)), derefString(req.ActiveRuleGroup))
+		} else {
+			rs.SetRules(derefStrings(req.Rules))
+		}
 		event.Record(id, event.LevelInfo, "updated")
 		if err := entrypoint.SaveConfig(); err != nil {
 			slog.Error("save config", "err", err)
@@ -709,6 +926,8 @@ func sameRunOptions(a, b tunnel.Options) bool {
 	for _, o := range []*tunnel.Options{&a, &b} {
 		o.ID, o.CreatedAt = "", time.Time{}
 		o.Rules = nil
+		o.RuleGroups = nil
+		o.ActiveRuleGroup = ""
 		o.ShareMode = tunnel.NormalizeShareMode(o.ShareMode)
 		o.Stats, o.StatsBaseline = config.ServiceStats{}, config.ServiceStats{}
 	}

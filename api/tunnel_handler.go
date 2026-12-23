@@ -198,11 +198,16 @@ type tunnelOptionsResp struct {
 	// Direct enables the mesh data path for a tun spoke; false is the old
 	// single-hub client path.
 	Direct bool `json:"direct,omitempty"`
-	// Rules is a tungo entrypoint's split list: the destinations that go through
-	// the tunnel, everything else dialled directly. An empty or absent list is a
-	// working split — every destination direct — so it is not an error to read
-	// one back empty.
+	// Rules is a tungo entrypoint's active split list: the destinations that go
+	// through the tunnel, everything else dialled directly. An empty or absent
+	// list is a working split — every destination direct — so it is not an
+	// error to read one back empty.
 	Rules []string `json:"rules,omitempty"`
+	// RuleGroups are the named split lists; ActiveRuleGroup names the one in
+	// use. Both are present for tungo entrypoints, including the default group
+	// created from a legacy rules list.
+	RuleGroups      []ruleGroupJSON `json:"rule_groups,omitempty"`
+	ActiveRuleGroup string          `json:"active_rule_group,omitempty"`
 	// UDP is a tungo entrypoint's UDP sniffing switch; true when hostname rules
 	// apply to UDP as well as TCP. Absent on types that do not carry it.
 	UDP *bool `json:"udp,omitempty"`
@@ -486,31 +491,33 @@ func toTunnelResponse(t tunnel.Tunnel) tunnelResponse {
 		CreatedAt:  opts.CreatedAt.UTC().Format("2006-01-02T15:04:05Z"),
 		Error:      errMsg,
 		Options: tunnelOptionsResp{
-			Prefix:       opts.Prefix,
-			Hostname:     opts.Hostname,
-			Username:     opts.Username,
-			BasicAuth:    opts.Username != "",
-			EnableTLS:    opts.EnableTLS,
-			RewriteHost:  opts.RewriteHost,
-			FileUpload:   opts.FileUpload,
-			Keepalive:    opts.Keepalive,
-			TTL:          opts.TTL,
-			RecordMode:   opts.RecordMode,
-			Peer:         opts.Peer,
-			Protocol:     opts.Protocol,
-			Peers:        peersJSON(opts.Peers, opts.PeerAliases, opts.PeerDisabled, opts.PeerIPs, nil),
-			PeerIPs:      opts.PeerIPs,
-			Net:          opts.Net,
-			MTU:          opts.MTU,
-			DeviceName:   opts.DeviceName,
-			Routes:       opts.Routes,
-			DNS:          opts.DNS,
-			ShareLAN:     opts.ShareLAN,
-			ShareMode:    tunnel.NormalizeShareMode(opts.ShareMode),
-			BlockedPeers: opts.BlockedPeers,
-			Direct:       opts.Direct,
-			Rules:        opts.Rules,
-			UDP:          udp,
+			Prefix:          opts.Prefix,
+			Hostname:        opts.Hostname,
+			Username:        opts.Username,
+			BasicAuth:       opts.Username != "",
+			EnableTLS:       opts.EnableTLS,
+			RewriteHost:     opts.RewriteHost,
+			FileUpload:      opts.FileUpload,
+			Keepalive:       opts.Keepalive,
+			TTL:             opts.TTL,
+			RecordMode:      opts.RecordMode,
+			Peer:            opts.Peer,
+			Protocol:        opts.Protocol,
+			Peers:           peersJSON(opts.Peers, opts.PeerAliases, opts.PeerDisabled, opts.PeerIPs, nil),
+			PeerIPs:         opts.PeerIPs,
+			Net:             opts.Net,
+			MTU:             opts.MTU,
+			DeviceName:      opts.DeviceName,
+			Routes:          opts.Routes,
+			DNS:             opts.DNS,
+			ShareLAN:        opts.ShareLAN,
+			ShareMode:       tunnel.NormalizeShareMode(opts.ShareMode),
+			BlockedPeers:    opts.BlockedPeers,
+			Direct:          opts.Direct,
+			Rules:           opts.Rules,
+			RuleGroups:      ruleGroupsToJSON(opts.RuleGroups),
+			ActiveRuleGroup: opts.ActiveRuleGroup,
+			UDP:             udp,
 			// The policy echoed as a plain string, whatever the request's pointer
 			// form was: a client saving it back mid-edit sends "" — the empty
 			// value it reads — which is a clear, while the pointer form above says

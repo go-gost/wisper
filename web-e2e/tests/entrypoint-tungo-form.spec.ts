@@ -1,4 +1,9 @@
 import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+
+async function enableP2P(page: Page) {
+  await page.locator('.switch-row').filter({ hasText: 'Use a p2p peer' }).locator('.switch').click();
+}
 
 /**
  * A tungo entrypoint's create form: the split spoke.
@@ -26,6 +31,7 @@ test('the tungo entrypoint form shows the device fields, the peer and its rules'
   ).toBeVisible();
 
   // The hub it dials, marked required: without a key there is nobody to reach.
+  await enableP2P(page);
   const peer = page.locator('input[placeholder="Base64 public key"]');
   await expect(peer).toBeVisible();
   const peerLabel = page.locator('.form-label').filter({ hasText: 'Peer public key' });
@@ -48,7 +54,8 @@ test('the tungo entrypoint form shows the device fields, the peer and its rules'
   await expect(page.locator('.form-label').filter({ hasText: 'Shared LAN' })).toHaveCount(0);
   await expect(page.locator('.switch-label').filter({ hasText: 'Sharing Backend' })).toHaveCount(0);
   await expect(page.locator('.switch-label').filter({ hasText: 'Direct links' })).toHaveCount(0);
-  await expect(page.locator('.switch-row')).toHaveCount(0);
+  await expect(page.locator('.switch-label').filter({ hasText: 'Use a p2p peer' })).toHaveCount(1);
+  await expect(page.locator('.switch-label').filter({ hasText: 'UDP' })).toHaveCount(1);
 
   await page.screenshot({ path: 'test-results/tungo-entrypoint-new.png', fullPage: true });
 });
@@ -64,7 +71,7 @@ test('the entrypoint picker offers the split entrypoint', async ({ page }) => {
 
   const card = page.locator('.type-card').filter({ hasText: 'TUN Split' });
   await expect(card).toBeVisible();
-  await expect(card).toContainText('listed destinations only');
+  await expect(card).toContainText('listed destinations exit through a peer tunnel');
 
   await card.click();
   await expect(page).toHaveURL(/\/entrypoint\/tungo\/new$/);
@@ -118,6 +125,7 @@ test('the tungo form saves its rules as a trimmed list', async ({ page }) => {
   const save = async (rules: string) => {
     await page.goto('/entrypoint/tungo/new');
     await page.locator('input[placeholder="My Entrypoint"]').fill('Split');
+    await enableP2P(page);
     await page
       .locator('input[placeholder="Base64 public key"]')
       .fill('dlDU8quxCanhD3AUC--KX3F1jhYoc-OjICF-Lez8FhA');
@@ -139,14 +147,19 @@ test('the tungo form saves its rules as a trimmed list', async ({ page }) => {
   expect(sent[0].net).toBe('10.10.100.250/32');
   // Sent on every save, and present even when empty — that presence is what
   // lets an empty box mean "clear the list" instead of "keep the old one".
-  expect(Object.keys(sent[0])).toContain('rules');
-  expect(sent[0].rules).toEqual(['example.com', '192.168.100.0/24']);
+  expect(Object.keys(sent[0])).toContain('rule_groups');
+  expect(sent[0].rule_groups).toEqual([
+    { name: 'default', rules: ['example.com', '192.168.100.0/24'] },
+  ]);
+  expect(sent[0].active_rule_group).toBe('default');
+  expect('rules' in sent[0]).toBe(false);
 
   await save('');
   await expect.poll(() => sent.length).toBe(2);
   expect(sent[1].net).toBe('10.10.100.250/32');
-  expect(Object.keys(sent[1])).toContain('rules');
-  expect(sent[1].rules).toEqual([]);
+  expect(Object.keys(sent[1])).toContain('rule_groups');
+  expect(sent[1].rule_groups).toEqual([{ name: 'default', rules: [] }]);
+  expect(sent[1].active_rule_group).toBe('default');
 
   // A tun spoke sends no rules at all: the field belongs to the split, not to
   // every device entrypoint.
@@ -161,6 +174,124 @@ test('the tungo form saves its rules as a trimmed list', async ({ page }) => {
   expect(sent[2].type).toBe('tun');
   expect(sent[2].net).toBe('10.10.0.2/24');
   expect('rules' in sent[2]).toBe(false);
+  expect('rule_groups' in sent[2]).toBe(false);
+});
+
+function ruleGroupEntrypoint() {
+  return {
+    id: 'e2e-tungo-groups',
+    name: 'Split groups',
+    type: 'tungo',
+    endpoint: 'dlDU8quxCanhD3AUC--KX3F1jhYoc-OjICF-Lez8FhA',
+    entrypoint: '10.10.100.250/32',
+    status: 'stopped',
+    favorite: false,
+    created_at: '2026-01-15T10:30:00Z',
+    error: '',
+    options: {
+      keepalive: true,
+      ttl: 15,
+      peer: 'dlDU8quxCanhD3AUC--KX3F1jhYoc-OjICF-Lez8FhA',
+      net: '10.10.100.250/32',
+      mtu: 1300,
+      routes: '0.0.0.0/0',
+      dns: '192.168.100.100',
+      rules: ['home.pi'],
+      rule_groups: [
+        { name: 'home', rules: ['home.pi'] },
+        { name: 'work', rules: ['work.example'] },
+      ],
+      active_rule_group: 'home',
+    },
+    stats: {
+      current_conns: 0,
+      total_conns: 0,
+      total_errs: 0,
+      request_rate: 0,
+      input_bytes: 0,
+      output_bytes: 0,
+      input_rate_bytes: 0,
+      output_rate_bytes: 0,
+    },
+    events: [],
+  };
+}
+
+test('a tungo entrypoint switches its active rule group live', async ({ page }) => {
+  let current = ruleGroupEntrypoint();
+  const bodies: unknown[] = [];
+  await page.route('**/api/entrypoints', r => r.fulfill({ json: [current] }));
+  await page.route('**/api/entrypoints/e2e-tungo-groups', r => r.fulfill({ json: current }));
+  await page.route('**/api/entrypoints/e2e-tungo-groups/rule-groups/active', route => {
+    expect(route.request().method()).toBe('PUT');
+    const body = route.request().postDataJSON() as { name: string };
+    bodies.push(body);
+    const rules = body.name === 'work' ? ['work.example'] : ['home.pi'];
+    current = {
+      ...current,
+      options: { ...current.options, active_rule_group: body.name, rules },
+    };
+    return route.fulfill({ json: current });
+  });
+
+  await page.goto('/entrypoint/tungo/e2e-tungo-groups');
+  const switcher = page.locator('.rule-group-switch');
+  await expect(switcher.locator('button')).toHaveCount(2);
+  const home = switcher.getByRole('button', { name: 'home', exact: true });
+  const work = switcher.getByRole('button', { name: 'work', exact: true });
+  await expect(home).toHaveAttribute('aria-pressed', 'true');
+  await expect(work).toHaveAttribute('aria-pressed', 'false');
+  const rulesRow = page
+    .locator('.info-row')
+    .filter({ has: page.locator('.info-label', { hasText: 'Split rules' }) });
+  await expect(rulesRow.locator('.info-value')).toHaveText('home.pi');
+
+  await work.click();
+  await expect.poll(() => bodies.length).toBe(1);
+  expect(bodies[0]).toEqual({ name: 'work' });
+  await expect(work).toHaveAttribute('aria-pressed', 'true');
+  await expect(home).toHaveAttribute('aria-pressed', 'false');
+  await expect(rulesRow.locator('.info-value')).toHaveText('work.example');
+});
+
+test('the tungo form edits and saves multiple rule groups with an active one', async ({ page }) => {
+  const sent: Record<string, unknown>[] = [];
+  const current = ruleGroupEntrypoint();
+  await page.route('**/api/entrypoints', async route => {
+    if (route.request().method() === 'PUT') {
+      sent.push(route.request().postDataJSON());
+      return route.fulfill({ json: current });
+    }
+    return route.fulfill({ json: [current] });
+  });
+  await page.route('**/api/entrypoints/e2e-tungo-groups', async route => {
+    if (route.request().method() === 'PUT') {
+      sent.push(route.request().postDataJSON());
+      return route.fulfill({ json: current });
+    }
+    return route.fulfill({ json: current });
+  });
+
+  await page.goto('/entrypoint/tungo/e2e-tungo-groups?edit');
+  const tabs = page.locator('.rule-group-tab');
+  await expect(tabs).toHaveCount(2);
+  await page.getByRole('button', { name: /Add group/ }).click();
+  await expect(tabs).toHaveCount(3);
+  await page.locator('#rule-group-name').fill('travel');
+  await page.getByRole('button', { name: 'Edit all', exact: true }).click();
+  await page.locator('.rules-bulk-textarea').fill('travel.example\n\n 10.0.0.0/8 ');
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await page.getByRole('button', { name: 'Use this group', exact: true }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0].rule_groups).toEqual([
+    { name: 'home', rules: ['home.pi'] },
+    { name: 'work', rules: ['work.example'] },
+    { name: 'travel', rules: ['travel.example', '10.0.0.0/8'] },
+  ]);
+  expect(sent[0].active_rule_group).toBe('travel');
+  expect('rules' in sent[0]).toBe(false);
 });
 
 /**

@@ -185,6 +185,10 @@ export class GoBackend {
     return this.request<Entrypoint>('PUT', `/api/entrypoints/${id}/rules`, { rules });
   }
 
+  switchEntrypointRuleGroup(id: string, name: string): Promise<Entrypoint> {
+    return this.request<Entrypoint>('PUT', `/api/entrypoints/${id}/rule-groups/active`, { name });
+  }
+
   // ─── Stats ──────────────────────────────────────────────────────────────
 
   getStats(): Promise<StatsSnapshot> {

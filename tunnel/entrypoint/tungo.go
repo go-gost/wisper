@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -119,6 +120,9 @@ func NewTungoEntryPoint(opts ...tunnel.Option) EntryPoint {
 	if options.CreatedAt.IsZero() {
 		options.CreatedAt = time.Now()
 	}
+	options.RuleGroups, options.ActiveRuleGroup, options.Rules = tunnel.NormalizeRuleGroups(
+		options.RuleGroups, options.ActiveRuleGroup, options.Rules,
+	)
 
 	return &tungoEntryPoint{
 		opts:      options,
@@ -158,7 +162,8 @@ func (s *tungoEntryPoint) Options() tunnel.Options {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	opts := s.opts
-	opts.Rules = append([]string(nil), s.opts.Rules...)
+	opts.Rules = slices.Clone(s.opts.Rules)
+	opts.RuleGroups = tunnel.CloneRuleGroups(s.opts.RuleGroups)
 	if s.opts.Upstream != nil {
 		u := *s.opts.Upstream
 		opts.Upstream = &u
@@ -393,10 +398,73 @@ func applyUpstream(node *xconfig.NodeConfig, peerKey, provider string, upstream 
 func (s *tungoEntryPoint) SetRules(rules []string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.setRulesLocked(rules)
+}
 
-	s.opts.Rules = slices.Clone(rules)
+func (s *tungoEntryPoint) setRulesLocked(rules []string) {
+	rules = slices.Clone(rules)
+	s.opts.Rules = rules
+	if len(s.opts.RuleGroups) == 0 {
+		name := s.opts.ActiveRuleGroup
+		if name == "" {
+			name = tunnel.DefaultRuleGroupName
+		}
+		s.opts.ActiveRuleGroup = name
+		s.opts.RuleGroups = []tunnel.RuleGroup{{Name: name, Rules: slices.Clone(rules)}}
+	} else {
+		found := false
+		for i := range s.opts.RuleGroups {
+			if s.opts.RuleGroups[i].Name == s.opts.ActiveRuleGroup {
+				s.opts.RuleGroups[i].Rules = slices.Clone(rules)
+				found = true
+				break
+			}
+		}
+		if !found {
+			name := s.opts.ActiveRuleGroup
+			if name == "" {
+				name = tunnel.DefaultRuleGroupName
+			}
+			s.opts.ActiveRuleGroup = name
+			s.opts.RuleGroups = append(s.opts.RuleGroups, tunnel.RuleGroup{Name: name, Rules: slices.Clone(rules)})
+		}
+	}
+	s.applyRulesLocked(rules)
+}
+
+// SetRuleGroups replaces all named rule groups and the active one in place.
+func (s *tungoEntryPoint) SetRuleGroups(groups []tunnel.RuleGroup, active string) {
+	normalized, active, rules := tunnel.NormalizeRuleGroups(groups, active, nil)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.opts.RuleGroups = normalized
+	s.opts.ActiveRuleGroup = active
+	s.opts.Rules = rules
+	s.applyRulesLocked(rules)
+}
+
+// SetActiveRuleGroup switches the split to an existing group in place. It
+// reports whether the group exists; an unknown name leaves the split alone.
+func (s *tungoEntryPoint) SetActiveRuleGroup(name string) bool {
+	name = strings.TrimSpace(name)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, g := range s.opts.RuleGroups {
+		if g.Name == name {
+			s.opts.ActiveRuleGroup = name
+			s.opts.Rules = slices.Clone(g.Rules)
+			s.applyRulesLocked(s.opts.Rules)
+			return true
+		}
+	}
+	return false
+}
+
+// applyRulesLocked pushes the active rule list to the registered bypass and
+// the config description. The caller holds s.mu.
+func (s *tungoEntryPoint) applyRulesLocked(rules []string) {
 	if s.rules != nil {
-		s.rules.SetRules(s.opts.Rules)
+		s.rules.SetRules(rules)
 	}
 	// The config only describes the split, but it is what the saved file would
 	// say if this process were asked again — a description that keeps the old

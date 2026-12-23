@@ -145,6 +145,7 @@ func NewHandler(webHandler http.Handler, debugPprof bool) http.Handler {
 	mux.HandleFunc("PUT /api/entrypoints/{id}/peers", handleUpdateEntrypointPeers)
 	mux.HandleFunc("GET /api/entrypoints/{id}/requests", handleGetEntrypointRequests)
 	mux.HandleFunc("PUT /api/entrypoints/{id}/rules", handleUpdateEntrypointRules)
+	mux.HandleFunc("PUT /api/entrypoints/{id}/rule-groups/active", handleSwitchEntrypointRuleGroup)
 
 	// Stats, config, and version
 	mux.HandleFunc("GET /api/stats", handleGetStats)
