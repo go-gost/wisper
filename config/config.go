@@ -486,6 +486,13 @@ type Upstream struct {
 	Password   string `yaml:"password,omitempty" json:"password,omitempty"`
 }
 
+// RuleGroup is one named set of tungo split rules persisted with its
+// entrypoint. The active group is named by Tunnel.ActiveRuleGroup.
+type RuleGroup struct {
+	Name  string   `yaml:"name" json:"name"`
+	Rules []string `yaml:"rules,omitempty" json:"rules,omitempty"`
+}
+
 // Tunnel holds the persistent state of a single tunnel or entrypoint.
 type Tunnel struct {
 	ID          string
@@ -560,6 +567,14 @@ type Tunnel struct {
 
 	// DNS is the device's DNS servers, comma-separated.
 	DNS string `yaml:",omitempty" json:"dns,omitempty"`
+
+	// RuleGroups are a tungo entrypoint's named split lists, each a set of
+	// destinations that go through the tunnel while everything else is dialled
+	// directly. Rules stays as the active group's list for older readers.
+	RuleGroups []RuleGroup `yaml:"rule_groups,omitempty" json:"rule_groups,omitempty"`
+
+	// ActiveRuleGroup names the RuleGroups entry the split currently uses.
+	ActiveRuleGroup string `yaml:"active_rule_group,omitempty" json:"active_rule_group,omitempty"`
 
 	// Rules is a tungo entrypoint's split list: the destinations that go
 	// through the tunnel, while everything else is dialled directly. It is a
@@ -813,6 +828,22 @@ func syncDir(dir string) {
 	_ = d.Close()
 }
 
+// cloneTunnel deep-copies the slices a Tunnel owns that configuration readers
+// may mutate after Get. RuleGroups owns its rule slices in addition to the
+// outer list.
+func cloneTunnel(t Tunnel) Tunnel {
+	clone := t
+	clone.Events = append([]event.Event(nil), t.Events...)
+	clone.Rules = append([]string(nil), t.Rules...)
+	if len(t.RuleGroups) > 0 {
+		clone.RuleGroups = make([]RuleGroup, len(t.RuleGroups))
+		for i, g := range t.RuleGroups {
+			clone.RuleGroups[i] = RuleGroup{Name: g.Name, Rules: append([]string(nil), g.Rules...)}
+		}
+	}
+	return clone
+}
+
 // deepCopyConfig returns a fully independent copy of the Config.
 func deepCopyConfig(c *Config) *Config {
 	cfg := &Config{}
@@ -827,8 +858,7 @@ func deepCopyConfig(c *Config) *Config {
 		cfg.Tunnels = make([]*Tunnel, len(c.Tunnels))
 		for i, t := range c.Tunnels {
 			if t != nil {
-				clone := *t
-				clone.Events = append([]event.Event(nil), t.Events...)
+				clone := cloneTunnel(*t)
 				cfg.Tunnels[i] = &clone
 			}
 		}
@@ -838,8 +868,7 @@ func deepCopyConfig(c *Config) *Config {
 		cfg.EntryPoints = make([]*Tunnel, len(c.EntryPoints))
 		for i, t := range c.EntryPoints {
 			if t != nil {
-				clone := *t
-				clone.Events = append([]event.Event(nil), t.Events...)
+				clone := cloneTunnel(*t)
 				cfg.EntryPoints[i] = &clone
 			}
 		}

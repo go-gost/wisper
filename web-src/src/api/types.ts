@@ -310,15 +310,26 @@ export interface EntrypointOptions {
   blocked_peers?: string[];
   /** Opt-in spoke-to-spoke mesh path; the hub link remains the fallback. */
   direct?: boolean;
-  /** A tungo entrypoint's split list: destinations that go through the hub,
-   *  everything else dialled directly. Empty is a working split (all direct). */
+  /** A tungo entrypoint's active split list: destinations that go through the
+   *  hub, everything else dialled directly. Empty is a working split (all
+   *  direct). Kept as the active group's rules for older clients. */
   rules?: string[];
+  /** A tungo entrypoint's named split lists. */
+  rule_groups?: RuleGroup[];
+  /** The rule group the split currently uses. */
+  active_rule_group?: string;
   /** A tungo entrypoint's UDP sniffing switch: true lets hostname rules select
    *  the tunnel for UDP as they do for TCP; false leaves UDP to IP/CIDR rules. */
   udp?: boolean;
   /** A tungo entrypoint's direct exit: the relay server dialled when `peer` is
    *  empty. The password is write-only — the response reports `has_password`. */
   upstream?: UpstreamOptions;
+}
+
+/** A tungo entrypoint's direct upstream. */
+export interface RuleGroup {
+  name: string;
+  rules: string[];
 }
 
 /** A tungo entrypoint's direct upstream. */
@@ -474,10 +485,13 @@ export interface EntrypointCreateRequest {
   /** Opt-in mesh data path for a tun spoke. Omitted on an update keeps the
    *  existing value; false turns it off. */
   direct?: boolean;
-  /** A tungo entrypoint's split list (domain / IP / CIDR, one per entry). Sent
-   *  whole on every save: [] is the explicit clear (everything direct), not
-   *  "keep the old list". */
+  /** A tungo entrypoint's legacy split list (domain / IP / CIDR, one per
+   *  entry). Sent whole on every save: [] is the explicit clear. */
   rules?: string[];
+  /** A tungo entrypoint's full named split lists, sent whole on every save. */
+  rule_groups?: RuleGroup[];
+  /** The rule group the split should use. */
+  active_rule_group?: string;
   /** A tungo entrypoint's UDP sniffing switch. Omitted on an update keeps the
    *  saved value; omitted on a create defaults to true. */
   udp?: boolean;

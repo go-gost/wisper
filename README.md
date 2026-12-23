@@ -27,7 +27,7 @@ Whether you want to share a local demo link in seconds or connect private machin
 ### 2. Built-In Virtual Networking & Split Tunneling
 Go beyond single-port forwarding with native Layer-3 networking powered by Wisper's TUN engine:
 - **Self-Hosted TUN Hub**: Turn any host into a private virtual network hub over P2P—no public IP or open port needed—complete with per-peer IP assignment, optional direct mesh links between peers, and **LAN subnet sharing** (auto-selecting kernel NAT or falling back to userspace TCP/UDP).
-- **Rule-Based Split Tunneling (TUN-Go)**: Route only matching destinations through the tunnel while sending everything else directly over your local network. Rules update **live in place** without tearing down the VPN device, paired with a live **Recent Requests** view.
+- **Rule-Based Split Tunneling (TUN-Go)**: Route only matching destinations through the tunnel while sending everything else directly over your local network. Keep multiple named rule groups and **switch the active group live** without tearing down the VPN device, paired with a live **Recent Requests** view.
 
 ### 3. Observability & Diagnostics Inherited from GOST
 Built directly on **[GOST](https://github.com/go-gost/gost)**, Wisper brings resilient connection handling together with practical, built-in troubleshooting:

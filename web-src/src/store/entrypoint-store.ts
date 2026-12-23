@@ -79,6 +79,15 @@ export async function updateEntrypointRules(id: string, rules: string[]): Promis
   return ep;
 }
 
+/** Switch a running tungo split's active rule group live. */
+export async function switchEntrypointRuleGroup(id: string, name: string): Promise<Entrypoint> {
+  const ep = await backend.switchEntrypointRuleGroup(id, name);
+  entrypoints = entrypoints.map(x => (x.id === id ? ep : x));
+  notify();
+  await refresh();
+  return ep;
+}
+
 export async function start(id: string): Promise<void> {
   await backend.startEntrypoint(id);
   await refresh();

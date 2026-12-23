@@ -150,11 +150,18 @@ type Options struct {
 	// spec resolved against the spokes' assigned addresses. They are injected
 	// before any claim, so a hub operator reaches a LAN that no spoke claims.
 	LanRoutes []string
-	// Rules is a tungo entrypoint's split list: the destinations that go
-	// through the tunnel, while everything else is dialled directly. It is a
-	// whitelist, so an empty list sends all traffic direct. Edits are applied
-	// in place by SetRules — the entrypoint is not rebuilt.
+	// Rules is a tungo entrypoint's active split list: the destinations that
+	// go through the tunnel, while everything else is dialled directly. It is
+	// kept in sync with RuleGroups/ActiveRuleGroup for callers that predate
+	// named groups. Edits are applied in place by SetRules — the entrypoint is
+	// not rebuilt.
 	Rules []string
+	// RuleGroups are a tungo entrypoint's named split lists. At least one group
+	// exists after construction (the default group holds legacy Rules). A
+	// switch only swaps the active list, never rebuilds the device.
+	RuleGroups []RuleGroup
+	// ActiveRuleGroup names the RuleGroups entry the split currently uses.
+	ActiveRuleGroup string
 	// DisableUDP turns off a tungo entrypoint's UDP sniffing: UDP flows are
 	// then routed by IP/CIDR rules only, while hostname rules need the QUIC
 	// ClientHello SNI. False by default, so UDP follows the same hostname split
@@ -423,12 +430,22 @@ func LanRoutesOption(specs ...string) Option {
 	}
 }
 
-// RulesOption sets a tungo entrypoint's whitelist of destinations that go
-// through the tunnel. An empty list is valid: every destination is dialled
-// directly.
+// RulesOption sets a tungo entrypoint's legacy whitelist of destinations that
+// go through the tunnel. An empty list is valid: every destination is dialled
+// directly. When no rule groups are supplied this becomes the default group.
 func RulesOption(rules ...string) Option {
 	return func(opts *Options) {
 		opts.Rules = rules
+	}
+}
+
+// RuleGroupsOption sets a tungo entrypoint's named rule groups and the active
+// one. The groups are copied so a caller cannot mutate a running entrypoint's
+// list through its own slice.
+func RuleGroupsOption(groups []RuleGroup, active string) Option {
+	return func(opts *Options) {
+		opts.RuleGroups = CloneRuleGroups(groups)
+		opts.ActiveRuleGroup = active
 	}
 }
 
@@ -791,40 +808,42 @@ func LoadConfig() {
 		event.Seed(cfg.ID, cfg.Events)
 
 		tun := createTunnel(cfg.Type, Options{
-			ID:            cfg.ID,
-			Name:          cfg.Name,
-			Endpoint:      cfg.Endpoint,
-			Prefix:        cfg.Prefix,
-			Hostname:      cfg.Hostname,
-			Username:      cfg.Username,
-			Password:      cfg.Password,
-			EnableTLS:     cfg.EnableTLS,
-			RewriteHost:   cfg.RewriteHost,
-			FileUpload:    cfg.FileUpload,
-			Keepalive:     cfg.Keepalive,
-			TTL:           cfg.TTL,
-			RecordMode:    cfg.RecordMode,
-			Peer:          cfg.Peer,
-			Protocol:      cfg.Protocol,
-			Peers:         cfg.Peers,
-			PeerAliases:   NormalizePeerAliases(cfg.Peers, cfg.PeerAliases),
-			PeerDisabled:  NormalizePeerDisabled(cfg.Peers, cfg.PeerDisabled),
-			PeerIPs:       NormalizePeerIPs(cfg.Peers, cfg.PeerIPs),
-			Net:           cfg.Net,
-			MTU:           cfg.MTU,
-			DeviceName:    cfg.DeviceName,
-			Routes:        cfg.Routes,
-			DNS:           cfg.DNS,
-			ShareLAN:      cfg.ShareLAN,
-			ShareMode:     cfg.ShareMode,
-			LanAllow:      cfg.LanAllow,
-			LanRoutes:     cfg.LanRoutes,
-			Rules:         cfg.Rules,
-			DisableUDP:    !config.UDPEnabled(cfg.UDP),
-			Upstream:      UpstreamFromConfig(cfg.Upstream),
-			CreatedAt:     cfg.CreatedAt,
-			Stats:         cfg.Stats,
-			StatsBaseline: cfg.StatsBaseline,
+			ID:              cfg.ID,
+			Name:            cfg.Name,
+			Endpoint:        cfg.Endpoint,
+			Prefix:          cfg.Prefix,
+			Hostname:        cfg.Hostname,
+			Username:        cfg.Username,
+			Password:        cfg.Password,
+			EnableTLS:       cfg.EnableTLS,
+			RewriteHost:     cfg.RewriteHost,
+			FileUpload:      cfg.FileUpload,
+			Keepalive:       cfg.Keepalive,
+			TTL:             cfg.TTL,
+			RecordMode:      cfg.RecordMode,
+			Peer:            cfg.Peer,
+			Protocol:        cfg.Protocol,
+			Peers:           cfg.Peers,
+			PeerAliases:     NormalizePeerAliases(cfg.Peers, cfg.PeerAliases),
+			PeerDisabled:    NormalizePeerDisabled(cfg.Peers, cfg.PeerDisabled),
+			PeerIPs:         NormalizePeerIPs(cfg.Peers, cfg.PeerIPs),
+			Net:             cfg.Net,
+			MTU:             cfg.MTU,
+			DeviceName:      cfg.DeviceName,
+			Routes:          cfg.Routes,
+			DNS:             cfg.DNS,
+			ShareLAN:        cfg.ShareLAN,
+			ShareMode:       cfg.ShareMode,
+			LanAllow:        cfg.LanAllow,
+			LanRoutes:       cfg.LanRoutes,
+			Rules:           cfg.Rules,
+			RuleGroups:      RuleGroupsFromConfig(cfg.RuleGroups),
+			ActiveRuleGroup: cfg.ActiveRuleGroup,
+			DisableUDP:      !config.UDPEnabled(cfg.UDP),
+			Upstream:        UpstreamFromConfig(cfg.Upstream),
+			CreatedAt:       cfg.CreatedAt,
+			Stats:           cfg.Stats,
+			StatsBaseline:   cfg.StatsBaseline,
 		})
 		if tun == nil {
 			continue
@@ -855,44 +874,46 @@ func SaveConfig() error {
 		opts := tun.Options()
 
 		cfg.Tunnels = append(cfg.Tunnels, &config.Tunnel{
-			ID:            tun.ID(),
-			Name:          tun.Name(),
-			Type:          tun.Type(),
-			Endpoint:      tun.Endpoint(),
-			Prefix:        opts.Prefix,
-			Hostname:      opts.Hostname,
-			Username:      opts.Username,
-			Password:      opts.Password,
-			EnableTLS:     opts.EnableTLS,
-			RewriteHost:   opts.RewriteHost,
-			FileUpload:    opts.FileUpload,
-			Keepalive:     opts.Keepalive,
-			TTL:           opts.TTL,
-			RecordMode:    opts.RecordMode,
-			Peer:          opts.Peer,
-			Protocol:      opts.Protocol,
-			Peers:         opts.Peers,
-			PeerAliases:   opts.PeerAliases,
-			PeerDisabled:  opts.PeerDisabled,
-			PeerIPs:       opts.PeerIPs,
-			Net:           opts.Net,
-			MTU:           opts.MTU,
-			DeviceName:    opts.DeviceName,
-			Routes:        opts.Routes,
-			DNS:           opts.DNS,
-			ShareLAN:      opts.ShareLAN,
-			ShareMode:     opts.ShareMode,
-			LanAllow:      opts.LanAllow,
-			LanRoutes:     opts.LanRoutes,
-			Rules:         opts.Rules,
-			UDP:           config.UDPConfigValue(opts.DisableUDP),
-			Upstream:      opts.Upstream.ToConfig(),
-			Favorite:      tun.IsFavorite(),
-			Closed:        tun.IsClosed(),
-			CreatedAt:     opts.CreatedAt,
-			Stats:         tun.Stats(),
-			StatsBaseline: tun.StatsBaseline(),
-			Events:        event.List(tun.ID()),
+			ID:              tun.ID(),
+			Name:            tun.Name(),
+			Type:            tun.Type(),
+			Endpoint:        tun.Endpoint(),
+			Prefix:          opts.Prefix,
+			Hostname:        opts.Hostname,
+			Username:        opts.Username,
+			Password:        opts.Password,
+			EnableTLS:       opts.EnableTLS,
+			RewriteHost:     opts.RewriteHost,
+			FileUpload:      opts.FileUpload,
+			Keepalive:       opts.Keepalive,
+			TTL:             opts.TTL,
+			RecordMode:      opts.RecordMode,
+			Peer:            opts.Peer,
+			Protocol:        opts.Protocol,
+			Peers:           opts.Peers,
+			PeerAliases:     opts.PeerAliases,
+			PeerDisabled:    opts.PeerDisabled,
+			PeerIPs:         opts.PeerIPs,
+			Net:             opts.Net,
+			MTU:             opts.MTU,
+			DeviceName:      opts.DeviceName,
+			Routes:          opts.Routes,
+			DNS:             opts.DNS,
+			ShareLAN:        opts.ShareLAN,
+			ShareMode:       opts.ShareMode,
+			LanAllow:        opts.LanAllow,
+			LanRoutes:       opts.LanRoutes,
+			Rules:           opts.Rules,
+			RuleGroups:      RuleGroupsToConfig(opts.RuleGroups),
+			ActiveRuleGroup: opts.ActiveRuleGroup,
+			UDP:             config.UDPConfigValue(opts.DisableUDP),
+			Upstream:        opts.Upstream.ToConfig(),
+			Favorite:        tun.IsFavorite(),
+			Closed:          tun.IsClosed(),
+			CreatedAt:       opts.CreatedAt,
+			Stats:           tun.Stats(),
+			StatsBaseline:   tun.StatsBaseline(),
+			Events:          event.List(tun.ID()),
 		})
 	}
 
@@ -946,6 +967,7 @@ func TunnelOptions(opts Options) []Option {
 		LanAllowOption(opts.LanAllow),
 		LanRoutesOption(opts.LanRoutes...),
 		RulesOption(opts.Rules...),
+		RuleGroupsOption(opts.RuleGroups, opts.ActiveRuleGroup),
 		UDPOption(!opts.DisableUDP),
 		UpstreamOption(opts.Upstream),
 	}

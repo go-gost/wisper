@@ -90,7 +90,8 @@ All routes are served under `/api/`:
 | `GET` | `/api/entrypoints/{id}/peers` | List members/peers visible to a TUN entrypoint |
 | `PUT` | `/api/entrypoints/{id}/peers` | Update a TUN entrypoint's local blocked peers |
 | `GET` | `/api/entrypoints/{id}/requests` | List recent requests handled by a TUN-Go entrypoint |
-| `PUT` | `/api/entrypoints/{id}/rules` | Live-update a TUN-Go entrypoint's split-tunneling rules in place |
+| `PUT` | `/api/entrypoints/{id}/rules` | Live-update the active rule group of a TUN-Go entrypoint in place |
+| `PUT` | `/api/entrypoints/{id}/rule-groups/active` | Live-switch a TUN-Go entrypoint to another rule group |
 | `GET` | `/api/stats` | Aggregated stats for all tunnels and entrypoints |
 | `GET` | `/api/config` | Get application settings |
 | `PUT` | `/api/config` | Update application settings |

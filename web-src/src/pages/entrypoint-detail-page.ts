@@ -6,7 +6,7 @@ import { icon } from '../utils/icons';
 import { typeIcon } from '../utils/type-icons';
 import { transportStyle } from '../utils/transport';
 import { armVpn, tunDeviceHolder } from '../utils/vpn';
-import { getEntrypoints, refresh, remove, start, stop, subscribe, resetStats } from '../store/entrypoint-store';
+import { getEntrypoints, refresh, remove, start, stop, subscribe, resetStats, switchEntrypointRuleGroup } from '../store/entrypoint-store';
 import { setItemStats } from '../store/stats-store';
 import { copyToClipboard } from '../utils/clipboard';
 import { formatBytes, formatRate, formatNumber, formatTimestamp, formatClockTime, maskKey } from '../utils/format';
@@ -16,6 +16,13 @@ import type { Entrypoint, EntrypointType, EntrypointRequest, WisperEvent } from 
 import '../components/app-scaffold';
 
 type PageMode = 'view' | 'edit' | 'create';
+
+interface RuleGroupDraft {
+  name: string;
+  rules: string;
+}
+
+const DEFAULT_RULE_GROUP = 'default';
 
 @customElement('entrypoint-detail-page')
 export class EntrypointDetailPage extends LitElement {
@@ -72,9 +79,13 @@ export class EntrypointDetailPage extends LitElement {
   @state() private _deviceName = '';
   @state() private _routes = '';
   @state() private _dns = '';
-  /** A tungo entrypoint's split list, as the text box holds it: one destination
-   *  per line. Converted to the API's array on save and back on load. */
-  @state() private _rules = '';
+  /** A tungo entrypoint's split rule groups, as the form holds them: each
+   *  group's rules are one destination per line. Converted to API arrays on
+   *  save and back on load. */
+  @state() private _ruleGroups: RuleGroupDraft[] = [{ name: DEFAULT_RULE_GROUP, rules: '' }];
+  @state() private _ruleGroupIndex = 0;
+  @state() private _activeRuleGroup = DEFAULT_RULE_GROUP;
+  @state() private _switchingRuleGroup = '';
   /** A tungo split's UDP sniffing switch; on by default. */
   @state() private _udp = true;
   @state() private _rulesSearch = '';
@@ -209,7 +220,10 @@ export class EntrypointDetailPage extends LitElement {
     this._deviceName = '';
     this._routes = '';
     this._dns = '';
-    this._rules = '';
+    this._ruleGroups = [{ name: DEFAULT_RULE_GROUP, rules: '' }];
+    this._ruleGroupIndex = 0;
+    this._activeRuleGroup = DEFAULT_RULE_GROUP;
+    this._switchingRuleGroup = '';
     this._udp = true;
     this._rulesSearch = '';
     this._newRule = '';
@@ -257,7 +271,17 @@ export class EntrypointDetailPage extends LitElement {
     this._deviceName = ep.options?.device_name ?? '';
     this._routes = ep.options?.routes ?? '';
     this._dns = ep.options?.dns ?? '';
-    this._rules = (ep.options?.rules ?? []).join('\n');
+    const groups: RuleGroupDraft[] = ep.options?.rule_groups?.length
+      ? ep.options.rule_groups.map(group => ({
+          name: group.name,
+          rules: (group.rules ?? []).join('\n'),
+        }))
+      : [{ name: DEFAULT_RULE_GROUP, rules: (ep.options?.rules ?? []).join('\n') }];
+    this._ruleGroups = groups;
+    const active = ep.options?.active_rule_group || groups[0].name;
+    this._activeRuleGroup = groups.some(group => group.name === active) ? active : groups[0].name;
+    const activeIndex = groups.findIndex(group => group.name === this._activeRuleGroup);
+    this._ruleGroupIndex = activeIndex >= 0 ? activeIndex : 0;
     this._udp = ep.options?.udp !== false;
     this._shareLAN = ep.options?.share_lan ?? '';
     this._shareMode = ep.options?.share_mode || 'auto';
@@ -275,6 +299,18 @@ export class EntrypointDetailPage extends LitElement {
   }
 
   // ── Split rules ──────────────────────────────────────────────────────
+
+  private get _rules(): string {
+    return this._ruleGroups[this._ruleGroupIndex]?.rules ?? '';
+  }
+
+  private set _rules(value: string) {
+    const index = this._ruleGroupIndex;
+    if (!this._ruleGroups[index]) return;
+    this._ruleGroups = this._ruleGroups.map((group, i) =>
+      i === index ? { ...group, rules: value } : group,
+    );
+  }
 
   private _ruleLines(): { line: number; value: string }[] {
     return this._rules
@@ -322,6 +358,82 @@ export class EntrypointDetailPage extends LitElement {
   private _closeRulesEditor(commit: boolean) {
     if (commit) this._rules = this._rulesDraft;
     this._rulesEditorOpen = false;
+  }
+
+  private _selectRuleGroup(index: number) {
+    if (index < 0 || index >= this._ruleGroups.length) return;
+    this._ruleGroupIndex = index;
+    this._rulesSearch = '';
+    this._newRule = '';
+  }
+
+  private _newRuleGroupName(): string {
+    const names = new Set(this._ruleGroups.map(group => group.name.trim()));
+    let n = this._ruleGroups.length + 1;
+    let name = t('ruleGroupNewName', { n });
+    while (names.has(name)) {
+      n += 1;
+      name = t('ruleGroupNewName', { n });
+    }
+    return name;
+  }
+
+  private _addRuleGroup() {
+    this._ruleGroups = [...this._ruleGroups, { name: this._newRuleGroupName(), rules: '' }];
+    this._ruleGroupIndex = this._ruleGroups.length - 1;
+    this._rulesSearch = '';
+    this._newRule = '';
+  }
+
+  private _renameRuleGroup(index: number, name: string) {
+    if (index < 0 || index >= this._ruleGroups.length) return;
+    const previous = this._ruleGroups[index].name;
+    this._ruleGroups = this._ruleGroups.map((group, i) =>
+      i === index ? { ...group, name } : group,
+    );
+    if (this._activeRuleGroup === previous) this._activeRuleGroup = name;
+  }
+
+  private _deleteRuleGroup(index: number) {
+    if (this._ruleGroups.length <= 1 || index < 0 || index >= this._ruleGroups.length) return;
+    const removed = this._ruleGroups[index];
+    const groups = this._ruleGroups.filter((_, i) => i !== index);
+    this._ruleGroups = groups;
+    if (this._activeRuleGroup === removed.name) {
+      this._activeRuleGroup = groups[Math.min(index, groups.length - 1)].name;
+    }
+    this._ruleGroupIndex = Math.min(index, groups.length - 1);
+    this._rulesSearch = '';
+    this._newRule = '';
+  }
+
+  private _ruleGroupIsActive(index: number): boolean {
+    return this._ruleGroups[index]?.name.trim() === this._activeRuleGroup.trim();
+  }
+
+  private _setActiveRuleGroup(index: number) {
+    const name = this._ruleGroups[index]?.name.trim() ?? '';
+    if (!name) return;
+    this._activeRuleGroup = name;
+  }
+
+  private async _switchRuleGroup(name: string) {
+    const ep = this._entrypoint;
+    if (!ep || !name || this._switchingRuleGroup) return;
+    if (ep.options?.active_rule_group === name) return;
+    this._switchingRuleGroup = name;
+    try {
+      const updated = await switchEntrypointRuleGroup(ep.id, name);
+      if (this._entrypoint?.id === ep.id) {
+        this._entrypoint = updated;
+        this._populateForm(updated);
+      }
+    } catch (e: unknown) {
+      const message = e instanceof Error ? e.message : '';
+      this._showSnackbar(`${t('saveFailed')}${message ? ': ' + message : ''}`);
+    } finally {
+      if (this._entrypoint?.id === ep.id) this._switchingRuleGroup = '';
+    }
   }
 
   private _setRulesBackgroundInert(inert: boolean) {
@@ -566,15 +678,22 @@ export class EntrypointDetailPage extends LitElement {
         // Only a tun spoke has a mesh path. Omitted on an edit would preserve
         // the old value, but the switch is explicit, so both states are sent.
         direct: this.entrypointType === 'tun' ? this._direct : undefined,
-        // A tungo entrypoint's split list: one destination per line, trimmed,
-        // blanks dropped. Sent on every save — an empty box is the operator
-        // clearing the list (everything direct), not "keep the old one".
-        rules:
+        // A tungo entrypoint's named split lists: one destination per line,
+        // trimmed, blanks dropped. Sent on every save — empty rules are the
+        // operator clearing a group (everything direct), not "keep the old".
+        rule_groups:
           this.entrypointType === 'tungo'
-            ? this._rules
-              .split('\n')
-              .map((s) => s.trim())
-              .filter(Boolean)
+            ? this._ruleGroups.map((group) => ({
+                name: group.name.trim(),
+                rules: group.rules
+                  .split('\n')
+                  .map((s) => s.trim())
+                  .filter(Boolean),
+              }))
+            : undefined,
+        active_rule_group:
+          this.entrypointType === 'tungo'
+            ? this._activeRuleGroup.trim() || this._ruleGroups[0]?.name.trim() || undefined
             : undefined,
         udp: this.entrypointType === 'tungo' ? this._udp : undefined,
         // The direct form's relay server. Omitted on the p2p path, which the
@@ -1101,6 +1220,32 @@ export class EntrypointDetailPage extends LitElement {
       font-size: var(--font-sm);
       font-weight: 600;
     }
+    .rules-link-btn:disabled { opacity: 0.45; cursor: default; }
+    .rule-group-switch { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+    .rule-group-chip, .rule-group-tab {
+      display: inline-flex; align-items: center; gap: 5px;
+      min-height: 26px; box-sizing: border-box; padding: 3px 10px;
+      border: 1px solid var(--border-subtle); border-radius: 999px;
+      background: var(--surface); color: var(--text-secondary);
+      font: inherit; font-size: var(--font-xs); cursor: pointer;
+    }
+    .rule-group-chip.active, .rule-group-tab.selected {
+      border-color: var(--accent); background: var(--accent); color: #fff; font-weight: 600;
+    }
+    .rule-group-chip:disabled { cursor: default; opacity: 0.6; }
+    .rule-group-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .rule-group-active-tag {
+      padding: 0 5px; border-radius: 999px; background: rgba(255, 255, 255, 0.25);
+      font-size: var(--font-xs); font-weight: 500;
+    }
+    .rule-group-tab:not(.selected) .rule-group-active-tag {
+      background: var(--border-subtle); color: var(--text-muted);
+    }
+    .rule-group-add { margin-left: 2px; }
+    .rule-group-edit-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-top: 8px; }
+    .rule-group-edit-row .rules-control-label { flex: 0 0 100%; margin: 0; }
+    .rule-group-edit-row .form-input { flex: 1 1 160px; min-width: 0; }
+    .rule-group-edit-row .rules-link-btn { min-height: 32px; padding: 2px 4px; }
     .rules-control-label {
       display: block;
       margin: 8px 0 4px;
@@ -1270,6 +1415,8 @@ export class EntrypointDetailPage extends LitElement {
     const stats = ep ? ep.stats : null;
     const peer = ep?.options?.peer ?? '';
     const rules = ep?.options?.rules ?? [];
+    const ruleGroups = ep?.options?.rule_groups ?? [];
+    const activeRuleGroup = ep?.options?.active_rule_group ?? DEFAULT_RULE_GROUP;
     const ruleMatches = this._matchingRules();
 
     return html`
@@ -1412,6 +1559,23 @@ export class EntrypointDetailPage extends LitElement {
                           <span class="info-label">${t('fieldUDP')}</span>
                           <span class="info-value text">${ep.options?.udp === false ? t('directOff') : t('directOn')}</span>
                         </div>
+                        ${ruleGroups.length > 1
+                          ? html`
+                        <div class="info-row">
+                          <span class="info-label">${t('fieldRuleGroups')}</span>
+                          <span class="info-value text rule-group-switch">
+                            ${ruleGroups.map(group => html`
+                              <button type="button"
+                                class="rule-group-chip ${group.name === activeRuleGroup ? 'active' : ''}"
+                                aria-pressed=${group.name === activeRuleGroup ? 'true' : 'false'}
+                                ?disabled=${this._switchingRuleGroup !== ''}
+                                @click=${() => this._switchRuleGroup(group.name)}>
+                                ${group.name}
+                              </button>
+                            `)}
+                          </span>
+                        </div>`
+                          : nothing}
                         <div class="info-row">
                           <span class="info-label">${t('fieldRules')}</span>
                           <span class="info-value text">
@@ -1765,6 +1929,44 @@ export class EntrypointDetailPage extends LitElement {
                          read and edited as a list of hosts, not as a sentence.
                          Listed traffic rides the tunnel to the peer above; the
                          rest leaves through this device's own network. -->
+                    <div class="form-group">
+                      <label class="form-label">${t('fieldRuleGroups')}</label>
+                      <div class="rule-group-tabs">
+                        ${this._ruleGroups.map((group, index) => html`
+                          <button type="button"
+                            class="rule-group-tab ${index === this._ruleGroupIndex ? 'selected' : ''}"
+                            aria-pressed=${index === this._ruleGroupIndex ? 'true' : 'false'}
+                            @click=${() => this._selectRuleGroup(index)}>
+                            ${group.name.trim() || t('ruleGroupUnnamed')}
+                            ${this._ruleGroupIsActive(index)
+                              ? html`<span class="rule-group-active-tag">${t('ruleGroupActive')}</span>`
+                              : nothing}
+                          </button>
+                        `)}
+                        <button type="button" class="rules-link-btn rule-group-add"
+                          @click=${() => this._addRuleGroup()}>
+                          + ${t('ruleGroupAdd')}
+                        </button>
+                      </div>
+                      <div class="rule-group-edit-row">
+                        <label class="rules-control-label" for="rule-group-name">${t('ruleGroupName')}</label>
+                        <input id="rule-group-name" name="rule-group-name" class="form-input"
+                          .value=${this._ruleGroups[this._ruleGroupIndex]?.name ?? ''}
+                          placeholder=${t('ruleGroupNamePlaceholder')}
+                          @input=${(e: Event) => { this._renameRuleGroup(this._ruleGroupIndex, (e.target as HTMLInputElement).value); }}>
+                        <button type="button" class="rules-link-btn rule-group-active-btn"
+                          ?disabled=${this._ruleGroupIsActive(this._ruleGroupIndex) || !(this._ruleGroups[this._ruleGroupIndex]?.name.trim())}
+                          @click=${() => { this._setActiveRuleGroup(this._ruleGroupIndex); }}>
+                          ${this._ruleGroupIsActive(this._ruleGroupIndex) ? t('ruleGroupActive') : t('ruleGroupSetActive')}
+                        </button>
+                        <button type="button" class="rules-link-btn rule-group-delete"
+                          ?disabled=${this._ruleGroups.length <= 1}
+                          @click=${() => { this._deleteRuleGroup(this._ruleGroupIndex); }}>
+                          ${t('ruleGroupDelete')}
+                        </button>
+                      </div>
+                      <div class="p2p-hint">${t('fieldRuleGroupsHint')}</div>
+                    </div>
                     <div class="form-group">
                       <label class="form-label">${t('fieldRules')}</label>
                       <div class="rules-editor-header">
